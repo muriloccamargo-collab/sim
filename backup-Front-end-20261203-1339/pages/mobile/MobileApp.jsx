@@ -1,0 +1,33 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { View, ActivityIndicator, BackHandler, Platform } from "react-native";
+import { AuthProvider, useAuth } from "./services/AuthContext";
+import { TemaProvider, useTema } from "./tema/TemaContext";
+import { IdiomaProvider } from "./idioma/IdiomaContext";
+import { MobileNavigationProvider } from "./navigation/MobileNavigationContext";
+import Login from "./login/Login";
+import Cadastro from "./cadastro/Cadastro";
+import RecuperarSenha from "./recuperarSenha/RecuperarSenha";
+import Dashboard from "./dashboard/Dashboard";
+import Atendimento from "./atendimento/Atendimento";
+import Integracoes from "./integracoes/Integracoes";
+import Importacao from "./importacao/Importacao";
+import Analise from "./analise/Analise";
+import Validacao from "./Validacao/validacao";
+import Administracao from "./administracao/Administracao";
+import CadastroAdmin from "./administracao/CadastroAdmin";
+import Perfil from "./perfil/Perfil";
+import Header from "./header/Header";
+const telas = { login: Login, cadastro: Cadastro, "recuperar-senha": RecuperarSenha, Dashboard, atendimento: Atendimento, integracoes: Integracoes, Importacao, analise: Analise, validacao: Validacao, dados: Analise, administracao: Administracao, Perfil, cadastroAdmin: CadastroAdmin };
+function MobileContent() {
+ const { usuario, carregando } = useAuth(); const { cores } = useTema(); const [route, setRoute] = useState("login"); const [history, setHistory] = useState(["login"]); const [params, setParams] = useState({});
+ const navigate = (destino, p) => { setRoute(destino); setParams(p || {}); setHistory(h => [...h, destino]); };
+ const replace = (destino, p) => { setRoute(destino); setParams(p || {}); setHistory(h => [...h.slice(0, -1), destino]); };
+ const goBack = () => { setHistory(h => { if (h.length > 1) { setRoute(h[h.length - 2]); return h.slice(0, -1); } setRoute("login"); return ["login"]; }); };
+ useEffect(() => { if (usuario && ["login", "cadastro", "recuperar-senha"].includes(route)) { setRoute("Dashboard"); setHistory(["Dashboard"]); } if (!usuario && !["login", "cadastro", "recuperar-senha"].includes(route)) { setRoute("login"); setHistory(["login"]); } }, [usuario]);
+ useEffect(() => { if (Platform.OS !== "web") { const sub = BackHandler.addEventListener("hardwareBackPress", () => { goBack(); return true; }); return () => sub.remove(); } }, [history]);
+ const nav = useMemo(() => ({ route, params, navigate, replace, goBack }), [route, params]);
+ if (carregando) return <View style={{ flex:1, justifyContent:"center", alignItems:"center", backgroundColor:cores.background }}><ActivityIndicator size="large" color={cores.primario}/></View>;
+ const Screen = telas[route] || Dashboard;
+ return <MobileNavigationProvider value={nav}><View style={{ flex:1, backgroundColor:cores.background }}><Screen navigation={nav} routeParams={params}/></View></MobileNavigationProvider>;
+}
+export default function MobileApp() { return <TemaProvider><IdiomaProvider><AuthProvider><MobileContent/></AuthProvider></IdiomaProvider></TemaProvider>; }
