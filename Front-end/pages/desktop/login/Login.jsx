@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -7,9 +7,10 @@ import {
   Image,
   ScrollView,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { styles, colors } from './LoginStyle';
+import { createStyles, colors } from './LoginStyle';
 import EsqueciSenhaModal from './EsqueciSenhaModal';
 import { login } from '../../../services/usuarioService';
 import { solicitarRedefinicao } from '../../../services/redefinicaoService';
@@ -35,14 +36,14 @@ function salvarEmail(valor) {
   if (Platform.OS !== 'web') return;
   try {
     window.localStorage.setItem(CHAVE_EMAIL, valor);
-  } catch (erro) {}
+  } catch (erro) { }
 }
 
 function limparEmailSalvo() {
   if (Platform.OS !== 'web') return;
   try {
     window.localStorage.removeItem(CHAVE_EMAIL);
-  } catch (erro) {}
+  } catch (erro) { }
 }
 
 if (
@@ -60,6 +61,15 @@ if (
 export default function Login({ onLogin, onForgotPassword, onGoogleLogin }) {
   const passwordRef = useRef(null);
 
+  const { width } = useWindowDimensions();
+  const mobile = width < 700;
+
+  const styles = useMemo(
+    () => createStyles(width),
+    [width]
+  );
+  const fundoMobileImage = require('../../../assets/fundo.png');
+  const logoMobileImage = require('../../../assets/Logo-branco.png');
   const [email, setEmail] = useState(() => lerEmailSalvo());
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -159,14 +169,18 @@ export default function Login({ onLogin, onForgotPassword, onGoogleLogin }) {
     <View style={styles.container}>
       <View style={styles.leftPanel}>
         <Image
-          source={fundoImage}
+          source={mobile ? fundoMobileImage : fundoImage}
           resizeMode="cover"
           style={styles.background}
           pointerEvents="none"
         />
 
         <View style={styles.brand} pointerEvents="none">
-          <Image source={logoImage} resizeMode="contain" style={styles.logo} />
+          <Image
+            source={mobile ? logoMobileImage : logoImage}
+            resizeMode="contain"
+            style={styles.logo}
+          />
           <Text style={styles.tagline}>
             {'Automação inteligente\nde documentos.'}
           </Text>

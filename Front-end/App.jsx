@@ -1,6 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useWindowDimensions } from 'react-native';
-import MobileApp from './pages/mobile/MobileApp';
 import { View, Text, ActivityIndicator, Alert, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -710,7 +708,5 @@ function DesktopApp() {
 }
 
 export default function App() {
-  const { width } = useWindowDimensions();
-  // Celular abaixo de 768 px; desktop acima. Não há layout/tablet separado.
-  return width < 768 ? <MobileApp /> : <DesktopApp />;
+  return <DesktopApp />;
 }
