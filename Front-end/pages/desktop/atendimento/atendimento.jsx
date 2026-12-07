@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, ScrollView, Modal, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { usePreferences, useThemedStyles } from '../../../context/PreferencesContext';
+import { useAtendimentos } from '../../../context/AtendimentosContext';
 import MenuGlobal from '../../../Components/MenuGlobal/MenuGlobal';
-import { atendimentosApi } from '../../../services/atendimentosApi';
 import { createStyles } from './atendimentoStyle';
 
 const CATEGORIAS = {
@@ -32,32 +32,9 @@ const STATUS = {
   cancelado: { labelKey: 'atend.status.cancelado', box: 'statusCancelado', texto: 'statusCanceladoTexto' },
 };
 
-const STATUS_API = {
-  aberto: 'aberto',
-  andamento: 'andamento',
-  'em andamento': 'andamento',
-  concluido: 'concluido',
-  cancelado: 'cancelado',
-};
-
 const ACOES_CONFIRMACAO = {
   concluir: { status: 'concluido', icon: 'checkmark-circle-outline', tituloKey: 'atend.confConcluirTitulo', textoKey: 'atend.confConcluirTexto' },
   cancelar: { status: 'cancelado', icon: 'close-circle-outline', tituloKey: 'atend.confCancelarTitulo', textoKey: 'atend.confCancelarTexto' },
-};
-
-const SAMPLE_ATENDIMENTO = {
-  protocolo: 'ATD-2026-18291',
-  assunto: 'Divergência no CNPJ extraído da nota fiscal',
-  categoria: 'documento',
-  prioridade: 'alta',
-  documento: 'NF-18291.pdf',
-  descricao:
-    'O CNPJ extraído pela IA apresentou baixa confiança e não confere com o documento original. Solicito a revisão manual do campo.',
-  solicitante: 'Maria da Silva',
-  email: 'maria.silva@email.com',
-  responsavel: 'João Pereira',
-  status: 'aberto',
-  criadoEm: '2026-11-17T09:12:00',
 };
 
 const normalizar = (v) =>
@@ -65,8 +42,6 @@ const normalizar = (v) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
-
-const normalizarStatus = (v) => STATUS_API[normalizar(v)] || 'aberto';
 
 function formatarData(valor, locale) {
   if (!valor) return '—';
@@ -97,10 +72,10 @@ export default function Atendimento({
   onNavigate,
   atendimento,
   onBack,
-  onUpdate,
 }) {
   const { colors, t, language } = usePreferences();
   const styles = useThemedStyles(createStyles);
+  const { buscar, atualizarStatus } = useAtendimentos();
   const locale = language === 'en' ? 'en-US' : 'pt-BR';
   const atendimentoId = atendimento?.id;
 
@@ -108,36 +83,21 @@ export default function Atendimento({
   const [carregando, setCarregando] = useState(!!atendimentoId);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState(null);
-
-  const base = dados || SAMPLE_ATENDIMENTO;
-
-  const [status, setStatus] = useState(normalizarStatus(base.status));
-  const [historico, setHistorico] = useState(() => [
-    { chave: 'atend.hist.aberto', data: base.criadoEm || base.data || new Date().toISOString() },
-  ]);
   const [confirmar, setConfirmar] = useState(null);
 
   useEffect(() => {
-    if (!atendimentoId) return undefined;
+    if (!atendimentoId) {
+      setCarregando(false);
+      return undefined;
+    }
     let ativo = true;
 
     const carregar = async () => {
       try {
         setCarregando(true);
         setErro(null);
-        const [detalhe, eventos] = await Promise.all([
-          atendimentosApi.obter(atendimentoId),
-          atendimentosApi.historico(atendimentoId).catch(() => []),
-        ]);
-        if (!ativo) return;
-        setDados(detalhe);
-        setStatus(normalizarStatus(detalhe.status));
-        const lista = Array.isArray(eventos) ? eventos : [];
-        setHistorico(
-          lista.length
-            ? lista.map((e) => ({ chave: e.chave, data: e.data }))
-            : [{ chave: 'atend.hist.aberto', data: detalhe.criadoEm || detalhe.data }]
-        );
+        const detalhe = await buscar(atendimentoId);
+        if (ativo) setDados(detalhe);
       } catch (e) {
         if (ativo) setErro(e.message);
       } finally {
@@ -149,44 +109,14 @@ export default function Atendimento({
     return () => {
       ativo = false;
     };
-  }, [atendimentoId]);
+  }, [atendimentoId, buscar]);
 
-  const categoriaInfo = CATEGORIAS[base.categoria];
-  const categoriaIcon = categoriaInfo?.icon || ICONES_TIPO[base.tipo] || 'headset-outline';
-  const categoriaTexto = categoriaInfo ? t(categoriaInfo.labelKey) : base.tipo || '—';
-
-  const prioridadeKey = normalizar(base.prioridade);
-  const prioridade = PRIORIDADES[prioridadeKey] || PRIORIDADES.media;
-  const st = STATUS[status] || STATUS.aberto;
-
-  const assunto = base.assunto || base.tipo || t('atend.titulo');
-  const solicitante = base.solicitante || base.cliente || '—';
-  const criadoEm = base.criadoEm || base.data;
-
-  const corPrioridade = {
-    baixa: { cor: colors.success, fundo: colors.successBg },
-    media: { cor: colors.warning, fundo: colors.warningBg },
-    alta: { cor: colors.danger, fundo: colors.dangerBg },
-  }[prioridadeKey] || { cor: colors.warning, fundo: colors.warningBg };
-
-  const finalizado = status === 'concluido' || status === 'cancelado';
-
-  const registrarMudanca = (novo, chaveHistorico) => {
-    setStatus(novo);
-    setHistorico((prev) => [...prev, { chave: chaveHistorico, data: new Date().toISOString() }]);
-    if (onUpdate) onUpdate(atendimento, { status: novo });
-  };
-
-  const mudarStatus = async (novo, chaveHistorico) => {
-    if (!atendimentoId) {
-      registrarMudanca(novo, chaveHistorico);
-      return true;
-    }
+  const mudarStatus = async (novo) => {
     try {
       setSalvando(true);
       setErro(null);
-      await atendimentosApi.atualizarStatus(atendimentoId, novo);
-      registrarMudanca(novo, chaveHistorico);
+      const atualizado = await atualizarStatus(atendimentoId, novo);
+      setDados(atualizado);
       return true;
     } catch (e) {
       setErro(e.message);
@@ -196,19 +126,14 @@ export default function Atendimento({
     }
   };
 
-  const iniciar = () => mudarStatus('andamento', 'atend.hist.andamento');
+  const iniciar = () => mudarStatus('andamento');
 
   const confirmarAcao = async () => {
     const acao = ACOES_CONFIRMACAO[confirmar];
     if (!acao) return;
-    await mudarStatus(
-      acao.status,
-      acao.status === 'concluido' ? 'atend.hist.concluido' : 'atend.hist.cancelado'
-    );
+    await mudarStatus(acao.status);
     setConfirmar(null);
   };
-
-  const acaoAtual = confirmar ? ACOES_CONFIRMACAO[confirmar] : null;
 
   if (carregando) {
     return (
@@ -220,6 +145,54 @@ export default function Atendimento({
       </View>
     );
   }
+
+  const base = dados;
+
+  if (!base || base.protocolo === undefined) {
+    return (
+      <View style={styles.container}>
+        <MenuGlobal activeMenu={activeMenu} onNavigate={onNavigate} />
+        <ScrollView style={styles.main} contentContainerStyle={styles.mainContent} showsVerticalScrollIndicator={false}>
+          <Pressable
+            style={({ hovered }) => [styles.botaoVoltar, hovered && styles.botaoVoltarHover]}
+            onPress={onBack}
+            accessibilityLabel={t('novo.voltar')}
+          >
+            <Ionicons name="arrow-back-outline" size={18} color={colors.onPrimary} />
+          </Pressable>
+          <View style={styles.titleRow}>
+            <Ionicons name="headset-outline" size={32} color={colors.text} style={styles.titleIcon} />
+            <Text style={styles.title}>{t('atend.titulo')}</Text>
+          </View>
+          <Text style={styles.subtitle}>{erro || 'Atendimento não encontrado.'}</Text>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  const status = STATUS[base.status] ? base.status : 'aberto';
+  const historico = base.historico || [];
+
+  const categoriaInfo = CATEGORIAS[base.categoria];
+  const categoriaIcon = categoriaInfo?.icon || ICONES_TIPO[base.tipo] || 'headset-outline';
+  const categoriaTexto = categoriaInfo ? t(categoriaInfo.labelKey) : base.tipo || '—';
+
+  const prioridadeKey = normalizar(base.prioridade);
+  const prioridade = PRIORIDADES[prioridadeKey] || PRIORIDADES.media;
+  const st = STATUS[status];
+
+  const assunto = base.assunto || base.tipo || t('atend.titulo');
+  const solicitante = base.solicitante || base.cliente || '—';
+  const criadoEm = base.criadoEm;
+
+  const corPrioridade = {
+    baixa: { cor: colors.success, fundo: colors.successBg },
+    media: { cor: colors.warning, fundo: colors.warningBg },
+    alta: { cor: colors.danger, fundo: colors.dangerBg },
+  }[prioridadeKey] || { cor: colors.warning, fundo: colors.warningBg };
+
+  const finalizado = status === 'concluido' || status === 'cancelado';
+  const acaoAtual = confirmar ? ACOES_CONFIRMACAO[confirmar] : null;
 
   return (
     <View style={styles.container}>

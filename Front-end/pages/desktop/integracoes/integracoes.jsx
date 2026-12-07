@@ -1,254 +1,160 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, Modal } from 'react-native';
-import { Ionicons } from "@expo/vector-icons";
-import { usePreferences, useThemedStyles } from '../../../context/PreferencesContext';
+import React,{useEffect,useMemo,useState} from 'react';
+import {View,Text,TextInput,Pressable,ScrollView,ActivityIndicator} from 'react-native';
+import {Ionicons,MaterialCommunityIcons} from '@expo/vector-icons';
+import {usePreferences,useThemedStyles} from '../../../context/PreferencesContext';
 import MenuGlobal from '../../../Components/MenuGlobal/MenuGlobal';
-import { createStyles } from './integracoesStyle';
+import {listarIntegracoes} from '../../../services/integracoesApi';
+import {createStyles} from './integracoesStyle';
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:5239';
-const INTERVALO_ATUALIZACAO = 15000;
+export default function Integracoes({activeMenu='integracoes',onNavigate}){
+    const {colors}=usePreferences();
+    const styles=useThemedStyles(createStyles);
+    const [integracoes,setIntegracoes]=useState([]);
+    const [busca,setBusca]=useState('');
+    const [loading,setLoading]=useState(true);
+    const [erro,setErro]=useState('');
 
-function useIntegracoes() {
-  const [integracoes, setIntegracoes] = useState(null);
+    useEffect(()=>{
+        carregarIntegracoes();
+    },[]);
 
-  useEffect(() => {
-    let ativo = true;
-
-    async function carregar() {
-      try {
-        const resposta = await fetch(`${API_URL}/api/Integracao`);
-        if (!resposta.ok) throw new Error();
-        const dados = await resposta.json();
-        if (ativo) {
-          setIntegracoes(
-            dados.map((item) => ({
-              id: item.nome,
-              nome: item.nome,
-              icone: 'office-building',
-              cor: '#1B7A6E',
-              conectado: true,
-              descricao: 'Empresa identificada nos documentos lidos',
-              sync: new Date(item.ultimaSincronizacao).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
-            }))
-          );
+    async function carregarIntegracoes(){
+        try{
+            setLoading(true);
+            setErro('');
+            const dados=await listarIntegracoes();
+            const lista=Array.isArray(dados)?dados:Array.isArray(dados?.items)?dados.items:[];
+            setIntegracoes(lista);
+        }catch(error){
+            console.error('Erro ao carregar integrações:',error?.response?.data??error);
+            setErro('Não foi possível carregar as integrações.');
+        }finally{
+            setLoading(false);
         }
-      } catch {
-        if (ativo) setIntegracoes((anteriores) => anteriores ?? []);
-      }
     }
 
-    carregar();
-    const intervalo = setInterval(carregar, INTERVALO_ATUALIZACAO);
+    const lista=useMemo(()=>{
+        const termo=busca.trim().toLowerCase();
 
-    return () => {
-      ativo = false;
-      clearInterval(intervalo);
-    };
-  }, []);
+        const normalizadas=integracoes.map(item=>{
+            const data=item.dataUltimaSincronizacao??item.DataUltimaSincronizacao;
+            const status=item.conectado??item.Conectado;
 
-  return integracoes;
-}
+            return{
+                id:item.idIntegracao??item.IdIntegracao??item.id,
+                nome:item.nomeEmpresa??item.NomeEmpresa??item.nome??item.Nome??'Empresa sem nome',
+                data,
+                conectado:typeof status==='boolean'?status:!!data
+            };
+        });
 
-const STATUS_OPCOES = ['Conectado', 'Desconectado'];
-const EMPTY_FILTERS = { status: [] };
+        const filtradas=termo
+            ?normalizadas.filter(item=>item.nome.toLowerCase().includes(termo))
+            :normalizadas;
 
-function FilterChip({ label, selected, onPress }) {
-  const styles = useThemedStyles(createStyles);
-  return (
-    <Pressable onPress={onPress} style={[styles.chip, selected && styles.chipSelected]} accessibilityRole="button">
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
-    </Pressable>
-  );
-}
+        return filtradas.sort((a,b)=>{
+            return new Date(b.data??0).getTime()-new Date(a.data??0).getTime();
+        });
+    },[integracoes,busca]);
 
-export default function Integracoes({ activeMenu = 'integracoes', onNavigate }) {
-  const { colors } = usePreferences();
-  const styles = useThemedStyles(createStyles);
+    function formatarData(data){
+        if(!data)return 'Ainda não sincronizado';
 
-  const integracoes = useIntegracoes();
+        const dataValida=new Date(data);
 
-  const [busca, setBusca] = useState('');
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [draft, setDraft] = useState(EMPTY_FILTERS);
-  const [filterOpen, setFilterOpen] = useState(false);
+        if(Number.isNaN(dataValida.getTime()))
+            return 'Data indisponível';
 
-  const activeFiltersCount = filters.status.length;
+        const dia=dataValida.toLocaleDateString('pt-BR');
+        const hora=dataValida.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
 
-  const lista = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
-    return (integracoes ?? []).filter((item) => {
-      if (filters.status.length && !filters.status.includes(item.conectado ? 'Conectado' : 'Desconectado')) return false;
-      if (!termo) return true;
-      return (
-        item.nome.toLowerCase().includes(termo) ||
-        item.descricao.toLowerCase().includes(termo)
-      );
-    });
-  }, [busca, filters, integracoes]);
-
-  const linhas = useMemo(() => {
-    const resultado = [];
-    for (let i = 0; i < lista.length; i += 3) {
-      const grupo = lista.slice(i, i + 3);
-      while (grupo.length < 3) grupo.push(null);
-      resultado.push(grupo);
+        return `${dia} às ${hora}`;
     }
-    return resultado;
-  }, [lista]);
 
-  function openFilter() {
-    setDraft(filters);
-    setFilterOpen(true);
-  }
+    return(
+        <View style={styles.container}>
+            <MenuGlobal activeMenu={activeMenu} onNavigate={onNavigate}/>
+            <ScrollView
+                style={styles.conteudo}
+                contentContainerStyle={styles.conteudoInterno}
+                showsVerticalScrollIndicator={false}
+            >
+                <View style={styles.cabecalho}>
+                    <View style={styles.tituloLinha}>
+                        <MaterialCommunityIcons name="power-plug-outline" size={28} color={colors.text}/>
+                        <Text style={styles.titulo}>Integrações Corporativas</Text>
+                    </View>
+                    <Text style={styles.subtitulo}>Empresas identificadas nos documentos processados</Text>
+                </View>
 
-  function toggleDraft(field, value) {
-    setDraft((prev) => ({
-      ...prev,
-      [field]: prev[field].includes(value) ? prev[field].filter((v) => v !== value) : [...prev[field], value],
-    }));
-  }
-
-  function applyFilters() {
-    setFilters(draft);
-    setFilterOpen(false);
-  }
-
-  function clearFilters() {
-    setDraft(EMPTY_FILTERS);
-    setFilters(EMPTY_FILTERS);
-    setFilterOpen(false);
-  }
-
-  return (
-    <View style={styles.container}>
-      <MenuGlobal activeMenu={activeMenu} onNavigate={onNavigate} />
-
-      <ScrollView
-        style={styles.conteudo}
-        contentContainerStyle={styles.conteudoInterno}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.cabecalho}>
-          <View style={styles.tituloLinha}>
-            <Ionicons name="power-outline" size={28} color={colors.text} />
-            <Text style={styles.titulo}>Integrações Corporativas</Text>
-          </View>
-          <Text style={styles.subtitulo}>Conecte o LabFlow aos sistemas da sua instituição</Text>
-        </View>
-
-        <View style={styles.toolbar}>
-          <View style={styles.searchBox}>
-            <Ionicons name="search" size={18} color={colors.text} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Pesquisar integração..."
-              placeholderTextColor={colors.textMuted}
-              value={busca}
-              onChangeText={setBusca}
-            />
-          </View>
-
-          <Pressable style={styles.filterButton} onPress={openFilter} accessibilityRole="button" accessibilityLabel="Filtrar">
-            <Ionicons name="funnel-outline" size={20} color={colors.text} />
-            {activeFiltersCount > 0 && (
-              <View style={styles.filterBadge}>
-                <Text style={styles.filterBadgeText}>{activeFiltersCount}</Text>
-              </View>
-            )}
-          </Pressable>
-        </View>
-
-        <View style={styles.grade}>
-          {linhas.map((linha, indice) => (
-            <View key={indice} style={styles.linhaCards}>
-              {linha.map((item, pos) =>
-                item === null ? (
-                  <View key={`vazio-${pos}`} style={styles.cardVazio} />
-                ) : (
-                  <View key={item.id} style={styles.card}>
-                    <View style={styles.cardTopo}>
-                      <View style={styles.logoLinha}>
-                        <Ionicons name={item.icone} size={38} color={item.cor} />
-                        <Text style={styles.nomeIntegracao}>{item.nome}</Text>
-                      </View>
-                      <View
-                        style={[
-                          styles.selo,
-                          item.conectado ? styles.seloConectado : styles.seloDesconectado,
-                        ]}
-                      >
-                        <View
-                          style={[
-                            styles.seloPonto,
-                            item.conectado ? styles.seloPontoConectado : styles.seloPontoDesconectado,
-                          ]}
+                <View style={styles.toolbar}>
+                    <View style={styles.searchBox}>
+                        <Ionicons name="search" size={18} color={colors.text}/>
+                        <TextInput
+                            style={styles.searchInput}
+                            placeholder="Pesquisar empresa..."
+                            placeholderTextColor={colors.textMuted}
+                            value={busca}
+                            onChangeText={setBusca}
                         />
-                        <Text
-                          style={[
-                            styles.seloTexto,
-                            item.conectado ? styles.seloTextoConectado : styles.seloTextoDesconectado,
-                          ]}
-                        >
-                          {item.conectado ? 'Conectado' : 'Desconectado'}
-                        </Text>
-                      </View>
                     </View>
+                </View>
 
-                    <View style={styles.linhaInfo}>
-                      <Ionicons name="add" size={16} color={colors.text} />
-                      <Text style={styles.textoInfo}>{item.descricao}</Text>
+                {loading?(
+                    <View style={styles.vazio}>
+                        <ActivityIndicator size="large" color={colors.text}/>
                     </View>
+                ):erro?(
+                    <View style={styles.vazio}>
+                        <Text style={styles.textoVazio}>{erro}</Text>
+                        <Pressable onPress={carregarIntegracoes}>
+                            <Text style={styles.textoVazio}>Tentar novamente</Text>
+                        </Pressable>
+                    </View>
+                ):lista.length===0?(
+                    <View style={styles.vazio}>
+                        <MaterialCommunityIcons name="domain" size={42} color="#164A4A"/>
+                        <Text style={styles.textoVazio}>Nenhuma empresa identificada</Text>
+                    </View>
+                ):(
+                    <View style={styles.grade}>
+                        {lista.map(item=>{
+                            const conectado=item.conectado;
+                            return(
+                                <View key={item.id??item.nome} style={styles.card}>
+                                    <View style={styles.cardTopo}>
+                                        <View style={styles.logoBox}>
+                                            <MaterialCommunityIcons name="domain" size={27} color="#FFFFFF"/>
+                                        </View>
+                                        <View style={styles.topoTexto}>
+                                            <Text style={styles.nomeIntegracao}>{item.nome}</Text>
+                                            <View style={[styles.selo,conectado?styles.seloConectado:styles.seloDesconectado]}>
+                                                <View style={[styles.seloPonto,conectado?styles.seloPontoConectado:styles.seloPontoDesconectado]}/>
+                                                <Text style={[styles.seloTexto,conectado?styles.seloTextoConectado:styles.seloTextoDesconectado]}>
+                                                    {conectado?'Conectado':'Desconectado'}
+                                                </Text>
+                                            </View>
+                                        </View>
+                                    </View>
 
-                    {item.sync && (
-                      <View style={styles.linhaInfo}>
-                        <Ionicons name="sync" size={16} color={colors.text} />
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.rotuloSync}>Última sincronização</Text>
-                          <Text style={styles.dataSync}>{item.sync}</Text>
-                        </View>
-                      </View>
-                    )}
-                  </View>
-                )
-              )}
-            </View>
-          ))}
+                                    <View style={styles.linhaInfo}>
+                                        <MaterialCommunityIcons name="plus" size={16} color={colors.text}/>
+                                        <Text style={styles.textoInfo}>Integração de notas fiscais e dados cadastrais</Text>
+                                    </View>
+
+                                    <View style={styles.linhaInfo}>
+                                        <MaterialCommunityIcons name="sync" size={16} color={colors.text}/>
+                                        <View style={{flex:1}}>
+                                            <Text style={styles.rotuloSync}>Última sincronização</Text>
+                                            <Text style={styles.dataSync}>{formatarData(item.data)}</Text>
+                                        </View>
+                                    </View>
+                                </View>
+                            );
+                        })}
+                    </View>
+                )}
+            </ScrollView>
         </View>
-
-        {integracoes && lista.length === 0 && (
-          <View style={styles.vazio}>
-            <Ionicons name="power-outline" size={40} color={colors.textMuted} />
-            <Text style={styles.textoVazio}>Nenhuma integração encontrada</Text>
-          </View>
-        )}
-      </ScrollView>
-
-      <Modal visible={filterOpen} transparent animationType="fade" onRequestClose={() => setFilterOpen(false)}>
-        <Pressable style={styles.filterOverlay} onPress={() => setFilterOpen(false)}>
-          <Pressable style={styles.filterPanel} onPress={() => { }}>
-            <View style={styles.filterHeader}>
-              <Text style={styles.filterTitle}>Filtrar integrações</Text>
-              <Pressable onPress={() => setFilterOpen(false)} accessibilityLabel="Fechar">
-                <Ionicons name="close" size={20} color={colors.text} />
-              </Pressable>
-            </View>
-            <Text style={styles.filterLabel}>Status</Text>
-            <View style={styles.chipsRow}>
-              {STATUS_OPCOES.map((s) => (
-                <FilterChip key={s} label={s} selected={draft.status.includes(s)} onPress={() => toggleDraft('status', s)} />
-              ))}
-            </View>
-            <View style={styles.filterActions}>
-              <Pressable style={styles.filterClear} onPress={clearFilters}>
-                <Text style={styles.filterClearText}>Limpar</Text>
-              </Pressable>
-              <Pressable style={styles.filterApply} onPress={applyFilters}>
-                <Text style={styles.filterApplyText}>Aplicar</Text>
-              </Pressable>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
-    </View>
-  );
+    );
 }

@@ -1,33 +1,156 @@
-import React, { useState, useMemo } from 'react';
-import { View, Text, Pressable, ScrollView, TextInput, Modal } from 'react-native';
+import React, { useState, useMemo, useEffect } from 'react';
+import { View, Text, Pressable, ScrollView, TextInput, Modal, ActivityIndicator, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { usePreferences, useThemedStyles } from '../../../context/PreferencesContext';
 import MenuGlobal from '../../../Components/MenuGlobal/MenuGlobal';
 import { DocumentViewer } from '../analiseDeDocumentos/analiseDeDocumentos';
+import { obterValidacao, salvarValidacao, carregarArquivo } from '../../../services/documentoService';
+import { mensagemErro } from '../../../services/api';
 import { createStyles } from './centralDeValidacaoStyle';
 
 const ZOOM_MIN = 50;
 const ZOOM_MAX = 300;
 const ZOOM_STEP = 25;
 
-const SAMPLE_DOC = {
-  id: 0,
-  nome: 'NF-18291.pdf',
-  tipo: 'Nota Fiscal',
-  status: 'Revisão',
-  confianca: 85,
-  data: '15/10/2026',
-};
 
-const CAMPOS = [
-  { key: 'empresa', label: 'Empresa', icon: 'business-outline', confianca: 100 },
-  { key: 'cnpj', label: 'CNPJ', icon: 'scan-outline', confianca: 72 },
-  { key: 'data', label: 'Data de entrada', icon: 'calendar-outline', confianca: 100 },
-  { key: 'modelo', label: 'Modelo de Documento', icon: 'document-text-outline', confianca: 99 },
-  { key: 'numero', label: 'Número do Contrato', icon: 'keypad-outline', confianca: 100 },
-  { key: 'vigencia', label: 'Vigência', icon: 'time-outline', confianca: 100 },
-  { key: 'valor', label: 'Valor', icon: 'pricetag-outline', confianca: 100 },
+function rotulo(chave) {
+  const texto = String(chave)
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim();
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+function iconePorChave(chave) {
+  const k = String(chave).toLowerCase();
+  if (/cnpj|cpf|inscri/.test(k)) return 'scan-outline';
+  if (/empresa|razao|emitente|fornecedor|destinat|cliente|institu/.test(k)) return 'business-outline';
+  if (/data|emiss|vencim|entrada/.test(k)) return 'calendar-outline';
+  if (/valor|total|preco|preço|montante/.test(k)) return 'pricetag-outline';
+  if (/numero|número|nf|codigo|código|serie|série/.test(k)) return 'keypad-outline';
+  if (/vigencia|vigência|prazo|periodo|período/.test(k)) return 'time-outline';
+  if (/nome|paciente|pessoa|respons/.test(k)) return 'person-outline';
+  return 'document-text-outline';
+}
+
+function paraTexto(v) {
+  if (v === null || v === undefined) return '';
+  if (Array.isArray(v)) {
+    return v
+      .map((item) =>
+        item && typeof item === 'object'
+          ? Object.entries(item)
+              .map(([k, x]) => `${rotulo(k)}: ${paraTexto(x)}`)
+              .join(', ')
+          : String(item)
+      )
+      .join(' | ');
+  }
+  if (typeof v === 'object') return JSON.stringify(v);
+  return String(v);
+}
+
+function normalizarConfianca(c, padrao) {
+  const n = Number(c);
+  if (!Number.isFinite(n)) return padrao;
+  return Math.round(n <= 1 ? n * 100 : n);
+}
+
+function achatar(obj, confiancaGeral, caminho = [], saida = []) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return saida;
+
+  Object.entries(obj).forEach(([chave, valor]) => {
+    const path = [...caminho, chave];
+    const ehObjeto = valor && typeof valor === 'object' && !Array.isArray(valor);
+
+    if (ehObjeto && ('valor' in valor || 'value' in valor)) {
+      const bruto = 'valor' in valor ? valor.valor : valor.value;
+      saida.push({
+        key: path.join('.'),
+        path,
+        embrulhado: 'valor' in valor ? 'valor' : 'value',
+        label: caminho.length ? chave : rotulo(chave),
+        icon: iconePorChave(chave),
+        confianca: normalizarConfianca(valor.confianca ?? valor.confidence, confiancaGeral),
+        original: paraTexto(bruto),
+      });
+    } else if (ehObjeto) {
+      achatar(valor, confiancaGeral, path, saida);
+    } else {
+      saida.push({
+        key: path.join('.'),
+        path,
+        embrulhado: null,
+        label: caminho.length ? chave : rotulo(chave),
+        icon: iconePorChave(chave),
+        confianca: confiancaGeral,
+        original: paraTexto(valor),
+      });
+    }
+  });
+
+  return saida;
+}
+
+function aplicarValores(dadosOriginais, campos, valores) {
+  const novo = JSON.parse(JSON.stringify(dadosOriginais || {}));
+
+  campos.forEach((campo) => {
+    if (!campo.path) return;
+    const atual = valores[campo.key];
+    if (atual === campo.original) return;
+
+    let alvo = novo;
+    for (let i = 0; i < campo.path.length - 1; i++) alvo = alvo[campo.path[i]];
+    const ultima = campo.path[campo.path.length - 1];
+
+    if (campo.embrulhado) {
+      if (!alvo[ultima] || typeof alvo[ultima] !== 'object') alvo[ultima] = {};
+      alvo[ultima][campo.embrulhado] = atual;
+    }
+    else alvo[ultima] = atual;
+  });
+
+  return novo;
+}
+
+
+function pegar(folhas, re, preferir) {
+  const preenchidas = folhas.filter((f) => {
+    const ultima = String(f.path[f.path.length - 1]).toLowerCase();
+    return re.test(ultima) && f.original && f.original !== '—';
+  });
+  const preferida = preferir ? preenchidas.find((f) => preferir.test(f.key.toLowerCase())) : null;
+  return preferida || preenchidas[0] || null;
+}
+
+const EMITENTE = /emitente|empresa|fornecedor|remetente/;
+
+const DEFINICOES = [
+  { key: 'empresa', label: 'Empresa', icon: 'business-outline', achar: (f) => pegar(f, /^nome$|^razao/, EMITENTE) },
+  { key: 'cnpj', label: 'CNPJ', icon: 'scan-outline', achar: (f) => pegar(f, /^cnpj$/, EMITENTE) },
+  { key: 'data', label: 'Data de entrada', icon: 'calendar-outline', padrao: 'data_saida', achar: (f) => pegar(f, /^data_?entrada$/) || pegar(f, /^data_?emissao$/) || pegar(f, /^data_?saida$/) },
+  { key: 'modelo', label: 'Modelo de Documento', icon: 'document-text-outline', achar: (f) => pegar(f, /^tipo_?documento$|^modelo$/) },
+  { key: 'numero', label: 'Número do Contrato', icon: 'keypad-outline', achar: (f) => pegar(f, /^numero_?documento$|^numero$|^numero_?contrato$/) },
+  { key: 'vigencia', label: 'Vigência', icon: 'time-outline', padrao: 'vigencia', achar: (f) => pegar(f, /^vigencia$|^validade$|^prazo$/) },
+  { key: 'valor', label: 'Valor', icon: 'pricetag-outline', achar: (f) => pegar(f, /^valor_?total$|^valor$/) },
 ];
+
+function montarCampos(dados, confiancaGeral) {
+  const folhas = achatar(dados, confiancaGeral);
+  return DEFINICOES.map((d) => {
+    const f = d.achar(folhas);
+    return {
+      key: d.key,
+      label: d.label,
+      icon: d.icon,
+      confianca: f ? f.confianca : confiancaGeral,
+      original: f ? f.original : '',
+      path: f ? f.path : d.padrao ? [d.padrao] : null,
+      embrulhado: f ? f.embrulhado : d.padrao ? 'valor' : null,
+    };
+  });
+}
 
 function CampoLinha({ campo, valor, editando, onChange, ultimo }) {
   const { colors } = usePreferences();
@@ -46,12 +169,14 @@ function CampoLinha({ campo, valor, editando, onChange, ultimo }) {
         {editando ? (
           <TextInput style={styles.campoInput} value={valor} onChangeText={onChange} />
         ) : (
-          <Text style={styles.campoValor} numberOfLines={1}>{valor}</Text>
+          <Text style={styles.campoValor} numberOfLines={1}>{valor || 'Não identificado'}</Text>
         )}
       </View>
-      <View style={badgeStyle}>
-        <Text style={textStyle}>{campo.confianca}%</Text>
-      </View>
+      {!!campo.original && (
+        <View style={badgeStyle}>
+          <Text style={textStyle}>{campo.confianca}%</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -67,46 +192,100 @@ export default function CentralDeValidacao({
 }) {
   const { colors } = usePreferences();
   const styles = useThemedStyles(createStyles);
-  const base = doc || SAMPLE_DOC;
+  const base = doc || {};
 
-  const [valores, setValores] = useState({
-    empresa: 'Microsoft Ltda.',
-    cnpj: '12.345.678/0001-90',
-    data: base.data || '10/10/2026',
-    modelo: base.tipo || 'Nota Fiscal Eletrônica',
-    numero: '18291',
-    vigencia: '12 meses',
-    valor: 'R$ 48.000,00',
-  });
+  const [dadosOriginais, setDadosOriginais] = useState(null);
+  const [confiancaGeral, setConfiancaGeral] = useState(base.confianca || 0);
+  const [valores, setValores] = useState({});
+  const [arquivo, setArquivo] = useState(null);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState('');
   const [editando, setEditando] = useState(false);
   const [zoom, setZoom] = useState(100);
   const [tela, setTela] = useState(false);
   const [confirmarExclusao, setConfirmarExclusao] = useState(false);
 
-  const nome = base.nome;
-  const tipo = base.tipo || 'Nota fiscal';
-  const data = base.data || '15/10/2026';
+  useEffect(() => {
+    if (!doc || doc.id == null) {
+      setCarregando(false);
+      return undefined;
+    }
+
+    let ativo = true;
+    let urlCriada = null;
+    setCarregando(true);
+    setErro('');
+
+    Promise.allSettled([obterValidacao(doc.id), carregarArquivo(doc.id, doc.formato)]).then(
+      ([resValidacao, resArquivo]) => {
+        if (!ativo) return;
+
+        if (resValidacao.status === 'fulfilled') {
+          const v = resValidacao.value || {};
+          const geral = Math.round(Number(v.nivelConfianca) || doc.confianca || 0);
+          const dados = v.dados && typeof v.dados === 'object' ? v.dados : {};
+          const lista = montarCampos(dados, geral);
+
+          setConfiancaGeral(geral);
+          setDadosOriginais(dados);
+          setValores(Object.fromEntries(lista.map((c) => [c.key, c.original])));
+          if (lista.every((c) => !c.original)) setErro('Nenhuma informação foi extraída deste documento.');
+        } else {
+          setErro(mensagemErro(resValidacao.reason, 'Não foi possível carregar os dados extraídos.'));
+        }
+
+        if (resArquivo.status === 'fulfilled') {
+          const a = resArquivo.value;
+          if (Platform.OS === 'web' && a?.uri?.startsWith('blob:')) urlCriada = a.uri;
+          setArquivo(a);
+        }
+
+        setCarregando(false);
+      }
+    );
+
+    return () => {
+      ativo = false;
+      if (urlCriada && typeof URL !== 'undefined') URL.revokeObjectURL(urlCriada);
+    };
+  }, [doc]);
+
+  const campos = useMemo(() => montarCampos(dadosOriginais, confiancaGeral), [dadosOriginais, confiancaGeral]);
+
+  const nome = base.nome || '';
+  const tipo = base.tipo || 'Documento';
+  const data = base.data || '';
   const status = base.status || 'Revisão';
+
+  const empresa = valores.empresa || '';
 
   const source =
     previewSource ||
+    (arquivo && arquivo.uri ? { uri: arquivo.uri, headers: arquivo.headers } : null) ||
     base.imagem ||
     (base.previewUri ? { uri: base.previewUri } : null);
 
-  const previewDoc = useMemo(
-    () => ({ ...base, tipo: valores.modelo, data: valores.data, numero: valores.numero }),
-    [base, valores.modelo, valores.data, valores.numero]
-  );
+  const previewDoc = useMemo(() => ({ ...base }), [base]);
 
-  const baixas = CAMPOS.filter((c) => c.confianca < 80);
+  const baixas = campos.filter((c) => c.original && c.confianca < 80);
 
   const atualizar = (key, texto) => {
     setValores((prev) => ({ ...prev, [key]: texto }));
   };
 
-  const salvar = () => {
+  const salvar = async () => {
     setEditando(false);
-    if (onSave) onSave(doc, { status: 'Conclusão', data: valores.data });
+    if (!doc || doc.id == null) return;
+
+    try {
+      const dadosNovos = aplicarValores(dadosOriginais, campos, valores);
+      await salvarValidacao(doc.id, dadosNovos);
+      setErro('');
+      if (onSave) onSave(doc, { status: 'Conclusão', data: base.data });
+    } catch (e) {
+      const detalhe = typeof e?.response?.data === 'string' ? e.response.data : null;
+      setErro(detalhe || mensagemErro(e, 'Não foi possível salvar a validação.'));
+    }
   };
 
   const excluir = () => {
@@ -120,6 +299,27 @@ export default function CentralDeValidacao({
       : status === 'Erro'
         ? [styles.statusErro, styles.statusErroTexto]
         : [styles.statusRevisao, styles.statusRevisaoTexto];
+
+  const subtitulo = [tipo, data, empresa].filter(Boolean).join(' • ');
+
+  const renderPreview = (baseWidth, frameStyle) => {
+    if (carregando) {
+      return (
+        <View style={[frameStyle, { alignItems: 'center', justifyContent: 'center' }]}>
+          <ActivityIndicator size="large" color={colors.cta} />
+        </View>
+      );
+    }
+    return (
+      <DocumentViewer
+        doc={previewDoc}
+        source={source}
+        zoom={zoom}
+        baseWidth={baseWidth}
+        frameStyle={frameStyle}
+      />
+    );
+  };
 
   return (
     <View style={styles.container}>
@@ -144,7 +344,7 @@ export default function CentralDeValidacao({
             <Ionicons name="document-text-outline" size={34} color={colors.text} />
             <View style={styles.cardCabecalhoTextos}>
               <Text style={styles.docNome}>{nome}</Text>
-              <Text style={styles.docSub}>{`${tipo} • ${data} • ${valores.empresa}`}</Text>
+              <Text style={styles.docSub}>{subtitulo}</Text>
             </View>
             <View style={[styles.status, statusEstilo[0]]}>
               <Text style={[styles.statusTexto, statusEstilo[1]]}>{status}</Text>
@@ -153,13 +353,7 @@ export default function CentralDeValidacao({
 
           <View style={styles.corpo}>
             <View style={styles.colunaEsquerda}>
-              <DocumentViewer
-                doc={previewDoc}
-                source={source}
-                zoom={zoom}
-                baseWidth={360}
-                frameStyle={styles.previa}
-              />
+              {renderPreview(360, styles.previa)}
 
               <View style={styles.barraZoom}>
                 <Ionicons name="search-outline" size={22} color={colors.onPrimary} />
@@ -216,24 +410,29 @@ export default function CentralDeValidacao({
               </View>
 
               <View style={styles.painelLista}>
-                {CAMPOS.map((campo, i) => (
-                  <CampoLinha
-                    key={campo.key}
-                    campo={campo}
-                    valor={valores[campo.key]}
-                    editando={editando}
-                    onChange={(texto) => atualizar(campo.key, texto)}
-                    ultimo={i === CAMPOS.length - 1}
-                  />
-                ))}
+                {carregando ? (
+                  <ActivityIndicator size="small" color={colors.onPrimary} />
+                ) : (
+                  campos.map((campo, i) => (
+                    <CampoLinha
+                      key={campo.key}
+                      campo={campo}
+                      valor={valores[campo.key]}
+                      editando={editando && !!campo.path}
+                      onChange={(texto) => atualizar(campo.key, texto)}
+                      ultimo={i === campos.length - 1}
+                    />
+                  ))
+                )}
               </View>
 
-              {baixas.length > 0 && (
+              {(baixas.length > 0 || !!erro) && (
                 <View style={styles.atencao}>
                   <View style={styles.atencaoTitulo}>
                     <Ionicons name="alert-circle-outline" size={24} color={colors.text} />
                     <Text style={styles.atencaoTituloTexto}>Atenção</Text>
                   </View>
+                  {!!erro && <Text style={styles.atencaoTexto}>{erro}</Text>}
                   {baixas.map((c) => (
                     <Text key={c.key} style={styles.atencaoTexto}>
                       {`O campo ${c.label} apresentou baixa confiança (${c.confianca}%).`}
@@ -256,13 +455,7 @@ export default function CentralDeValidacao({
               </Pressable>
             </View>
             <View style={styles.telaCheiaCorpo}>
-              <DocumentViewer
-                doc={previewDoc}
-                source={source}
-                zoom={zoom}
-                baseWidth={520}
-                frameStyle={styles.telaCheiaFrame}
-              />
+              {renderPreview(520, styles.telaCheiaFrame)}
             </View>
           </Pressable>
         </Pressable>

@@ -17,8 +17,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
-import * as ImageManipulator from "expo-image-manipulator";
-import * as FileSystem from "expo-file-system/legacy";
+import { recortarParaDataUrl } from "./recorteWeb";
 
 import { perfilStyles as styles } from "./PerfilStyles";
 import Header from "../header/Header";
@@ -421,52 +420,13 @@ export default function Perfil({ navigation }) {
         )
       );
 
-      const resultado =
-        await ImageManipulator.manipulateAsync(
-          imagemOriginal,
-          [
-            {
-              crop: {
-                originX: Math.round(origemX),
-                originY: Math.round(origemY),
-                width: Math.max(1, Math.round(ladoRecorte)),
-                height: Math.max(1, Math.round(ladoRecorte)),
-              },
-            },
-            {
-              resize: {
-                width: 600,
-                height: 600,
-              },
-            },
-          ],
-          {
-            compress: 0.85,
-            format: ImageManipulator.SaveFormat.JPEG,
-            base64: Platform.OS === "web",
-          }
-        );
-
-      let uriFinal = resultado.uri;
-
-      // No navegador, salva como imagem Base64 para
-      // que a foto continue disponível após atualizar a página.
-      if (Platform.OS === "web") {
-        if (resultado.base64) {
-          uriFinal = `data:image/jpeg;base64,${resultado.base64}`;
-        }
-      } else {
-        // No celular, copia a imagem para a pasta permanente.
-        const destino =
-          `${FileSystem.documentDirectory}foto_perfil_${Date.now()}.jpg`;
-
-        await FileSystem.copyAsync({
-          from: resultado.uri,
-          to: destino,
-        });
-
-        uriFinal = destino;
-      }
+      // Recorte quadrado + 600px, feito no canvas (sem dependência extra).
+      const uriFinal = await recortarParaDataUrl(imagemOriginal, {
+        origemX: Math.round(origemX),
+        origemY: Math.round(origemY),
+        largura: Math.max(1, Math.round(ladoRecorte)),
+        altura: Math.max(1, Math.round(ladoRecorte)),
+      });
 
       await AsyncStorage.setItem(
         CHAVE_FOTO_PERFIL,

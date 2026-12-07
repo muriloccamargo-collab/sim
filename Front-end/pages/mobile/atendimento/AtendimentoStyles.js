@@ -115,12 +115,45 @@ export const atendimentoStyles = StyleSheet.create({
 
   rodapeCard: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-end",
     justifyContent: "space-between",
+    gap: 8,
+  },
+
+  // Data e correção, alinhadas à esquerda do rodapé.
+  rodapeEsquerda: {
+    flex: 1,
+  },
+
+  // Aviso e "Ver Análise", alinhados à direita.
+  rodapeDireita: {
+    alignItems: "flex-end",
+    gap: 3,
+  },
+
+  // Selo com o ponto de exclamação quando há correção pendente.
+  avisoCorrecao: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+
+  textoAvisoCorrecao: {
+    fontSize: 8,
   },
 
   data: {
-    fontSize: 8,
+    fontSize: 9,
+  },
+
+  // Linha da correção registrada pelo revisor.
+  correcao: {
+    fontSize: 9,
+    marginTop: 2,
   },
 
   semResultados: {

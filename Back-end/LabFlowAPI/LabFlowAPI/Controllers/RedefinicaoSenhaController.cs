@@ -24,15 +24,18 @@ public class RedefinicaoSenhaController : ControllerBase
     private readonly IUsuarioRepository _usuarioRepository;
     private readonly IMemoryCache _cache;
     private readonly CodigoEmailService _emailService;
+    private readonly ILogger<RedefinicaoSenhaController> _logger;
 
     public RedefinicaoSenhaController(
         IUsuarioRepository usuarioRepository,
         IMemoryCache cache,
-        CodigoEmailService emailService)
+        CodigoEmailService emailService,
+        ILogger<RedefinicaoSenhaController> logger)
     {
         _usuarioRepository = usuarioRepository;
         _cache = cache;
         _emailService = emailService;
+        _logger = logger;
     }
 
     private class Pedido
@@ -62,6 +65,8 @@ public class RedefinicaoSenhaController : ControllerBase
 
             if (contador.Total >= MaximoPedidosPorHora)
             {
+                _logger.LogWarning("Redefinição de senha: limite de {Max} pedidos por hora atingido para um e-mail.", MaximoPedidosPorHora);
+
                 return StatusCode(429, "Muitos pedidos. Tente novamente mais tarde.");
             }
 
@@ -70,7 +75,24 @@ public class RedefinicaoSenhaController : ControllerBase
 
         var usuario = _usuarioRepository.BuscarPorEmail(email);
 
-        if (usuario != null && usuario.Ativo == true && usuario.ProvedorLogin == "Local")
+        // A resposta ao cliente é sempre a mesma (não revela se o e-mail existe).
+        // O motivo de não enviar fica só no log do servidor.
+        if (usuario == null)
+        {
+            _logger.LogInformation("Redefinição de senha: nenhum usuário com o e-mail informado. Código não enviado.");
+        }
+        else if (usuario.Ativo != true)
+        {
+            _logger.LogInformation("Redefinição de senha: usuário {IdUsuario} está inativo. Código não enviado.", usuario.IdUsuario);
+        }
+        else if (usuario.ProvedorLogin != "Local")
+        {
+            _logger.LogInformation(
+                "Redefinição de senha: usuário {IdUsuario} usa o provedor de login '{Provedor}' (só 'Local' pode redefinir). Código não enviado.",
+                usuario.IdUsuario,
+                usuario.ProvedorLogin);
+        }
+        else
         {
             var codigo = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
 
@@ -95,6 +117,8 @@ public class RedefinicaoSenhaController : ControllerBase
         {
             if (!_cache.TryGetValue(chave, out Pedido? pedido) || pedido == null)
             {
+                _logger.LogInformation("Redefinição de senha: nenhum código ativo para o e-mail (expirou, nunca foi pedido ou a API foi reiniciada).");
+
                 return BadRequest(MensagemCodigoInvalido);
             }
 
@@ -106,6 +130,8 @@ public class RedefinicaoSenhaController : ControllerBase
                 {
                     _cache.Remove(chave);
                 }
+
+                _logger.LogInformation("Redefinição de senha: código incorreto (tentativa {Tentativa} de {Max}).", pedido.Tentativas, MaximoTentativas);
 
                 return BadRequest(MensagemCodigoInvalido);
             }

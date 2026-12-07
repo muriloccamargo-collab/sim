@@ -6,6 +6,7 @@ using LabFlowAPI.Services.Processamento;
 using LabFlowAPI.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.StaticFiles;
 
 namespace LabFlowAPI.Controllers;
@@ -32,8 +33,9 @@ public class DocumentoController : ControllerBase
             [".txt"] = "txt"
         };
 
-    private static readonly string[] FormatosConversiveis = 
-        {"docx", "xlsx", "tiff" };
+    private static readonly string[] FormatosConversiveis =
+        { "docx", "xlsx", "tiff" };
+
     private static readonly string[] StatusValidos =
         { "Processando", "Aprovado", "Revisao", "Erro" };
 
@@ -41,21 +43,20 @@ public class DocumentoController : ControllerBase
     private readonly IHistoricoRepository _historicoRepository;
     private readonly IProcessadorDocumento _processador;
     private readonly IWebHostEnvironment _environment;
-
     private readonly IConversorDocumentos _conversor;
 
     public DocumentoController(
-          IDocumentoRepository documentoRepository,
-          IHistoricoRepository historicoRepository,
-          IProcessadorDocumento processador,
-          IWebHostEnvironment environment,
-          IConversorDocumentos conversor)          
+        IDocumentoRepository documentoRepository,
+        IHistoricoRepository historicoRepository,
+        IProcessadorDocumento processador,
+        IWebHostEnvironment environment,
+        IConversorDocumentos conversor)
     {
         _documentoRepository = documentoRepository;
         _historicoRepository = historicoRepository;
         _processador = processador;
         _environment = environment;
-        _conversor = conversor;                  
+        _conversor = conversor;
     }
 
     // POST: api/Documento  (upload)
@@ -221,17 +222,9 @@ public class DocumentoController : ControllerBase
             return Forbid();
         }
 
-        var raiz = Path.GetFullPath(Path.Combine(_environment.ContentRootPath, "Uploads"))
-                   + Path.DirectorySeparatorChar;
+        var caminho = CaminhoFisico(documento.CaminhoArquivo);
 
-        var caminho = Path.GetFullPath(Path.Combine(
-            _environment.ContentRootPath,
-            "Uploads",
-            documento.CaminhoArquivo.Replace('/', Path.DirectorySeparatorChar)));
-
-        // Garante que o caminho gravado no banco não escapa da pasta Uploads
-        if (!caminho.StartsWith(raiz, StringComparison.OrdinalIgnoreCase) ||
-            !System.IO.File.Exists(caminho))
+        if (caminho == null)
         {
             return NotFound("Arquivo físico não encontrado.");
         }
@@ -242,6 +235,7 @@ public class DocumentoController : ControllerBase
         return PhysicalFile(caminho, tipoConteudo ?? "application/octet-stream", documento.NomeArquivo);
     }
 
+    // GET: api/Documento/{id}/pdf
     [HttpGet("{id:int}/pdf")]
     public IActionResult BaixarComoPdf(int id)
     {
@@ -315,8 +309,12 @@ public class DocumentoController : ControllerBase
 
     // POST: api/Documento/{id}/processar  (fluxo da LHAMA IA)
     // Lê o arquivo, extrai os campos com IA, confere contra o original e grava a extração.
+    // Corpo opcional: { "camposSolicitados": ["Placa do veículo", "Base de cálculo do ICMS"] }
     [HttpPost("{id:int}/processar")]
-    public async Task<IActionResult> Processar(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Processar(
+        int id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DocumentoProcessarDTO? dto,
+        CancellationToken cancellationToken)
     {
         var idUsuario = User.GetIdUsuario();
 
@@ -352,7 +350,11 @@ public class DocumentoController : ControllerBase
         try
         {
             var resultado = await _processador.ProcessarAsync(
-                id, caminho, idUsuario.Value, cancellationToken);
+                id,
+                caminho,
+                idUsuario.Value,
+                cancellationToken,
+                dto?.CamposSolicitados);
 
             return Ok(resultado);
         }

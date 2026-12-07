@@ -1,4 +1,3 @@
-
 using System.Text;
 using ImageMagick;
 using Tesseract;
@@ -7,6 +6,9 @@ namespace LabFlowAPI.Services.Documentos;
 
 public class ServicoOcr
 {
+    private const int LarguraMinima = 3000;
+    private const int ResolucaoDpi = 300;
+
     private readonly string _caminhoTessdata;
 
     public ServicoOcr(IWebHostEnvironment environment)
@@ -29,10 +31,8 @@ public class ServicoOcr
             cancellationToken.ThrowIfCancellationRequested();
 
             using var engine = new TesseractEngine(_caminhoTessdata, "por", EngineMode.Default);
-            using var pix = Pix.LoadFromMemory(imagem);
-            using var page = engine.Process(pix, PageSegMode.Auto);
 
-            return page.GetText()?.Trim() ?? string.Empty;
+            return LerTexto(engine, PrepararImagem(imagem));
         }, cancellationToken);
     }
 
@@ -42,10 +42,15 @@ public class ServicoOcr
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            var configuracao = new MagickReadSettings
+            {
+                Density = new Density(ResolucaoDpi)
+            };
+
             using var paginas = new MagickImageCollection();
             using var entrada = new MemoryStream(arquivoPdf);
 
-            paginas.Read(entrada);
+            paginas.Read(entrada, configuracao);
 
             using var engine = new TesseractEngine(_caminhoTessdata, "por", EngineMode.Default);
             var resultado = new StringBuilder();
@@ -59,13 +64,43 @@ public class ServicoOcr
                 pagina.Format = MagickFormat.Png;
                 pagina.Write(imagem);
 
-                using var pix = Pix.LoadFromMemory(imagem.ToArray());
-                using var texto = engine.Process(pix, PageSegMode.Auto);
-
-                resultado.AppendLine(texto.GetText());
+                resultado.AppendLine(LerTexto(engine, PrepararImagem(imagem.ToArray())));
             }
 
             return resultado.ToString().Trim();
         }, cancellationToken);
+    }
+
+    private static string LerTexto(TesseractEngine engine, byte[] imagem)
+    {
+        using var pix = Pix.LoadFromMemory(imagem);
+        using var page = engine.Process(pix, PageSegMode.Auto);
+
+        return page.GetText()?.Trim() ?? string.Empty;
+    }
+
+    private static byte[] PrepararImagem(byte[] original)
+    {
+        using var imagem = new MagickImage(original);
+
+        imagem.AutoOrient();
+        imagem.ColorAlpha(MagickColors.White);
+        imagem.ColorSpace = ColorSpace.Gray;
+
+        var escala = (double)LarguraMinima / imagem.Width;
+
+        if (escala > 1)
+        {
+            imagem.FilterType = FilterType.Lanczos;
+            imagem.Resize(new Percentage(escala * 100));
+        }
+
+        imagem.Deskew(new Percentage(40));
+        imagem.Normalize();
+        imagem.Sharpen();
+        imagem.Density = new Density(ResolucaoDpi);
+        imagem.Format = MagickFormat.Png;
+
+        return imagem.ToByteArray();
     }
 }

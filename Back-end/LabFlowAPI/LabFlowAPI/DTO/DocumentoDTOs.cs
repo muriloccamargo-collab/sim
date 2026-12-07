@@ -11,6 +11,18 @@ public class DocumentoUploadDTO
     public string? TipoDocumento { get; set; }
 }
 
+/// <summary>
+/// Corpo opcional de POST api/Documento/{id}/processar.
+/// </summary>
+public class DocumentoProcessarDTO
+{
+    /// <summary>
+    /// Rótulos dos dados que o usuário quer que a IA leia no documento
+    /// (ex.: "Placa do veículo", "Base de cálculo do ICMS"). Até 50.
+    /// </summary>
+    public List<string>? CamposSolicitados { get; set; }
+}
+
 public class DocumentoResponseDTO
 {
     public int IdDocumento { get; set; }

@@ -48,4 +48,5 @@ export const mensagemErro = (erro, padrao = "Erro ao conectar com o servidor.") 
   return padrao;
 };
 
+export { api };
 export default api;

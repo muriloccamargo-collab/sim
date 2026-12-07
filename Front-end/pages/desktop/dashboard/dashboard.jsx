@@ -1,76 +1,37 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  ScrollView,
-  Pressable,
-  Modal,
-} from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, TextInput, ScrollView, Pressable, Modal } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
-
 import MenuGlobal from '../../../Components/MenuGlobal/MenuGlobal';
 import UserHeader from '../../../Components/UserHeader/UserHeader';
 import { usePreferences, useThemedStyles } from '../../../context/PreferencesContext';
 import { useUser } from '../../../context/UserContext';
 import { createStyles } from './dashboardStyle';
 import { montarDashboard, montarIntegracoes, montarAtendimentos } from './dashboardDados';
-import { INTEGRACOES } from '../integracoes/integracoes';
-import { ATENDIMENTOS } from '../centralDeAtendimentos/centralDeAtendimentos';
 
 const LOCALES = { pt: 'pt-BR', en: 'en-US', es: 'es-ES' };
-
 const PERIODS = [
   { value: '7d', label: 'dash.p7' },
   { value: '30d', label: 'dash.p30' },
-  { value: '90d', label: 'dash.p90' },
+  { value: '90d', label: 'dash.p90' }
 ];
-
+const EMPTY_ARRAY = [];
 const DEFAULT_PERIOD = '30d';
 const DEFAULT_RANGE = 6;
-
-const KPIS_BY_PERIOD = {
-  '7d': { processed: 312, accuracy: 98.9, saved: 11, inProgress: 24, queue: 8 },
-  '30d': { processed: 1248, accuracy: 98.7, saved: 42, inProgress: 24, queue: 8 },
-  '90d': { processed: 3610, accuracy: 98.4, saved: 121, inProgress: 24, queue: 8 },
-};
-
-const MONTHLY = [
-  { mes: 10, valor: 90 },
-  { mes: 11, valor: 95 },
-  { mes: 0, valor: 80 },
-  { mes: 1, valor: 100 },
-  { mes: 2, valor: 105 },
-  { mes: 3, valor: 110 },
-  { mes: 4, valor: 135 },
-  { mes: 5, valor: 170 },
-  { mes: 6, valor: 230 },
-  { mes: 7, valor: 220 },
-  { mes: 8, valor: 275 },
-  { mes: 9, valor: 340 },
-];
-
 const CHART_RANGES = [
   { value: 3, label: 'dash.m3' },
   { value: 6, label: 'dash.m6' },
-  { value: 12, label: 'dash.m12' },
+  { value: 12, label: 'dash.m12' }
 ];
-
-const RECENT_ACTIVITY = [
-  { id: '1', document: 'Laudo_Medico_1007.pdf', type: 'Laudo', status: 'concluido', date: new Date(2026, 9, 15, 13, 30), user: 'Mayara' },
-  { id: '2', document: 'Exame_Sangue_1014.pdf', type: 'Exame', status: 'emProcesso', date: new Date(2026, 9, 15, 14, 25), user: 'Luis' },
-  { id: '3', document: 'Pedido_Compra_1021.pdf', type: 'Pedido', status: 'concluido', date: new Date(2026, 9, 15, 12, 30), user: 'Felipe' },
-  { id: '4', document: 'Relatorio_Vendas_1028.pdf', type: 'Relatório', status: 'concluido', date: new Date(2026, 9, 15, 9, 15), user: 'Henrique' },
-];
-
 const REF = 'dash.refAnterior';
-
+const VERDE_INTEGRACOES = '#164a4a';
+const VINHO_INTEGRACOES = '#460303';
+const resolverCor = (cor, colors) => (typeof cor === 'string' && cor.startsWith('#') ? cor : colors[cor]);
 const ABAS = [
   { id: 'visao-geral', rotulo: 'dash.visaoGeral', icone: 'grid-outline' },
   { id: 'documentos', rotulo: 'menu.documentos', icone: 'document-text-outline' },
   { id: 'atendimentos', rotulo: 'menu.atendimentos', icone: 'headset-outline' },
-  { id: 'integracoes', rotulo: 'menu.integracoes', icone: 'link-outline' },
+  { id: 'integracoes', rotulo: 'menu.integracoes', icone: 'link-outline' }
 ];
 
 const LOCAL_TEXT = {
@@ -102,7 +63,7 @@ const LOCAL_TEXT = {
     'dx.d.mediaCliente': 'Média de {n} por cliente',
     'dx.d.tipoQtd': '{n} atendimentos',
     'dx.c.atendMes': 'Atendimentos por mês',
-    'dx.c.topClientes': 'Clientes com mais atendimentos',
+    'dx.c.topClientes': 'Clientes com mais atendimentos'
   },
   en: {
     'dx.k.conectadas': 'Connected',
@@ -132,7 +93,7 @@ const LOCAL_TEXT = {
     'dx.d.mediaCliente': 'Average of {n} per customer',
     'dx.d.tipoQtd': '{n} tickets',
     'dx.c.atendMes': 'Tickets per month',
-    'dx.c.topClientes': 'Customers with most tickets',
+    'dx.c.topClientes': 'Customers with most tickets'
   },
   es: {
     'dx.k.conectadas': 'Conectadas',
@@ -162,8 +123,8 @@ const LOCAL_TEXT = {
     'dx.d.mediaCliente': 'Promedio de {n} por cliente',
     'dx.d.tipoQtd': '{n} atenciones',
     'dx.c.atendMes': 'Atenciones por mes',
-    'dx.c.topClientes': 'Clientes con más atenciones',
-  },
+    'dx.c.topClientes': 'Clientes con más atenciones'
+  }
 };
 
 function useTr() {
@@ -173,67 +134,6 @@ function useTr() {
     return local[chave] !== undefined ? local[chave] : t(chave);
   };
 }
-
-const DADOS = {
-  'visao-geral': {
-    barras1: { titulo: 'dash.c.processados', filtroMeses: true },
-    donut: {
-      titulo: 'dash.c.porStatus',
-      centro: 'dash.centro.documentos',
-      itens: [
-        { rotulo: 'dash.i.validados', valor: 842 },
-        { rotulo: 'dash.i.emAnalise', valor: 213 },
-        { rotulo: 'dash.i.pendentes', valor: 134 },
-        { rotulo: 'dash.i.rejeitados', valor: 59 },
-      ],
-    },
-    barras2: { titulo: 'dash.c.vistosDia', valores: [320, 410, 385, 452, 430, 190, 150] },
-    ranking: {
-      titulo: 'dash.c.precisaoTipo',
-      sufixo: '%',
-      maximo: 100,
-      cor: 'success',
-      itens: [
-        { rotulo: 'dash.i.laudos', valor: 98.6 },
-        { rotulo: 'dash.i.notasFiscais', valor: 97.9 },
-        { rotulo: 'dash.i.cadastros', valor: 96.8 },
-        { rotulo: 'dash.i.contratos', valor: 95.2 },
-      ],
-    },
-  },
-
-  documentos: {
-    kpis: [
-      { icone: 'document-text-outline', tom: 'teal', rotulo: 'dash.kpi.totalPeriodo', valor: { n: 1248 }, dica: { v: '+12%', ref: REF }, positiva: true },
-      { icone: 'checkmark-circle-outline', tom: 'verde', rotulo: 'dash.i.validados', valor: { n: 842 }, dica: { v: '+9%', ref: REF }, positiva: true },
-      { icone: 'hourglass-outline', tom: 'laranja', rotulo: 'dash.i.pendentes', valor: { n: 134 }, dica: { v: '+5%', ref: REF }, positiva: false },
-      { icone: 'close-circle-outline', tom: 'vermelho', rotulo: 'dash.i.rejeitados', valor: { n: 59 }, dica: { v: '-14%', ref: REF }, positiva: true },
-    ],
-    barras1: { titulo: 'dash.c.importadosDia', valores: [158, 192, 177, 214, 203, 94, 70] },
-    donut: {
-      titulo: 'dash.c.porTipo',
-      centro: 'dash.centro.documentos',
-      itens: [
-        { rotulo: 'dash.i.laudos', valor: 412 },
-        { rotulo: 'dash.i.notasFiscais', valor: 318 },
-        { rotulo: 'dash.i.cadastros', valor: 256 },
-        { rotulo: 'dash.i.contratos', valor: 164 },
-        { rotulo: 'dash.i.outros', valor: 98 },
-      ],
-    },
-    barras2: { titulo: 'dash.c.tempoAnalise', sufixo: ' min', valores: [4.8, 4.5, 4.2, 3.9, 4.0, 3.6, 3.4] },
-    ranking: {
-      titulo: 'dash.c.motivosRejeicao',
-      cor: 'danger',
-      itens: [
-        { rotulo: 'dash.i.assinatura', valor: 21 },
-        { rotulo: 'dash.i.ilegivel', valor: 17 },
-        { rotulo: 'dash.i.divergentes', valor: 13 },
-        { rotulo: 'dash.i.foraPadrao', valor: 8 },
-      ],
-    },
-  },
-};
 
 const sinalNegativo = (texto) => String(texto).startsWith('-');
 
@@ -250,11 +150,11 @@ function dadosReais(aba, real) {
           { rotulo: 'dash.i.validados', valor: s.validado },
           { rotulo: 'dash.i.emAnalise', valor: s.emAnalise },
           { rotulo: 'dash.i.pendentes', valor: s.pendente },
-          { rotulo: 'dash.i.rejeitados', valor: s.rejeitado },
-        ],
+          { rotulo: 'dash.i.rejeitados', valor: s.rejeitado }
+        ]
       },
       barras2: { titulo: 'dash.c.vistosDia', valores: real.porDia },
-      ranking: { titulo: 'dash.c.porTipo', cor: 'success', itens: real.porTipo },
+      ranking: { titulo: 'dash.c.porTipo', cor: 'success', itens: real.porTipo }
     };
   }
   return {
@@ -262,12 +162,12 @@ function dadosReais(aba, real) {
       { icone: 'document-text-outline', tom: 'teal', rotulo: 'dash.kpi.totalPeriodo', valor: { n: k.processed }, dica: { v: k.dProcessed, ref: REF }, positiva: !sinalNegativo(k.dProcessed) },
       { icone: 'checkmark-circle-outline', tom: 'verde', rotulo: 'dash.i.validados', valor: { n: s.validado }, dica: { v: k.dValidado, ref: REF }, positiva: !sinalNegativo(k.dValidado) },
       { icone: 'hourglass-outline', tom: 'laranja', rotulo: 'dash.i.pendentes', valor: { n: s.pendente }, dica: { v: k.dPendente, ref: REF }, positiva: sinalNegativo(k.dPendente) || k.dPendente === '+0%' },
-      { icone: 'close-circle-outline', tom: 'vermelho', rotulo: 'dash.i.rejeitados', valor: { n: s.rejeitado }, dica: { v: k.dRejeitado, ref: REF }, positiva: sinalNegativo(k.dRejeitado) || k.dRejeitado === '+0%' },
+      { icone: 'close-circle-outline', tom: 'vermelho', rotulo: 'dash.i.rejeitados', valor: { n: s.rejeitado }, dica: { v: k.dRejeitado, ref: REF }, positiva: sinalNegativo(k.dRejeitado) || k.dRejeitado === '+0%' }
     ],
     barras1: { titulo: 'dash.c.importadosDia', valores: real.porDia },
     donut: { titulo: 'dash.c.porTipo', centro: 'dash.centro.documentos', itens: real.porTipo },
     barras2: { titulo: 'dash.i.validados', valores: real.validadosPorDia },
-    ranking: { titulo: 'dash.i.rejeitados', cor: 'danger', itens: real.rejeitadosPorTipo },
+    ranking: { titulo: 'dash.i.rejeitados', cor: 'danger', itens: real.rejeitadosPorTipo }
   };
 }
 
@@ -278,19 +178,19 @@ function dadosIntegracoes(r, locale) {
       { icone: 'cloud-done-outline', tom: 'verde', rotulo: 'dx.k.conectadas', valor: { n: r.conectadas, de: r.total }, dica: { texto: 'dx.d.desconectadasN', n: r.desconectadas }, positiva: r.desconectadas === 0 ? true : null },
       { icone: 'cloud-offline-outline', tom: 'vermelho', rotulo: 'dx.k.desconectadas', valor: { n: r.desconectadas }, dica: { texto: 'dx.d.pctIntegracoes', n: r.pctDesconectadas }, positiva: r.desconectadas === 0 },
       { icone: 'pulse-outline', tom: 'azul', rotulo: 'dx.k.taxaConexao', valor: { n: r.taxaConexao, dec: 1, suf: '%' }, dica: { texto: 'dx.d.integracoesTotal', n: r.total }, positiva: null },
-      { icone: 'sync-outline', tom: 'teal', rotulo: 'dx.k.ultimaSync', valor: { texto: ultima }, dica: { texto: 'dx.d.recente', n: r.maisRecente ? r.maisRecente.nome : '-' }, positiva: null },
+      { icone: 'sync-outline', tom: 'teal', rotulo: 'dx.k.ultimaSync', valor: { texto: ultima }, dica: { texto: 'dx.d.recente', n: r.maisRecente ? r.maisRecente.nome : '-' }, positiva: null }
     ],
     barras1: { titulo: 'dx.c.syncData', serie: r.porData },
     donut: {
       titulo: 'dx.c.statusConexao',
       centro: 'dx.centro.integracoes',
       itens: [
-        { rotulo: 'dx.k.conectadas', valor: r.conectadas },
-        { rotulo: 'dx.k.desconectadas', valor: r.desconectadas },
-      ],
+        { rotulo: 'dx.k.conectadas', valor: r.conectadas, cor: VERDE_INTEGRACOES },
+        { rotulo: 'dx.k.desconectadas', valor: r.desconectadas, cor: VINHO_INTEGRACOES }
+      ]
     },
     barras2: { titulo: 'dx.c.syncIdade', serie: r.idade },
-    ranking: { titulo: 'dx.c.desatualizadas', cor: 'warning', sufixo: ' d', itens: r.desatualizadas },
+    ranking: { titulo: 'dx.c.desatualizadas', cor: VINHO_INTEGRACOES, sufixo: ' d', itens: r.desatualizadas }
   };
 }
 
@@ -300,18 +200,14 @@ function dadosAtendimentos(r) {
       { icone: 'chatbubbles-outline', tom: 'azul', rotulo: 'dx.k.totalAtend', valor: { n: r.total }, dica: { texto: 'dx.d.tiposN', n: r.tipos.length }, positiva: null },
       { icone: 'alert-circle-outline', tom: 'vermelho', rotulo: 'dx.k.altaPrioridade', valor: { n: r.alta }, dica: { texto: 'dx.d.pctAtend', n: r.pctAlta }, positiva: null },
       { icone: 'people-outline', tom: 'teal', rotulo: 'dx.k.clientes', valor: { n: r.clientes }, dica: { texto: 'dx.d.mediaCliente', n: r.mediaPorCliente }, positiva: null },
-      { icone: 'ribbon-outline', tom: 'laranja', rotulo: 'dx.k.tipoFrequente', valor: { texto: r.tipoTop.nome }, dica: { texto: 'dx.d.tipoQtd', n: r.tipoTop.valor }, positiva: null },
+      { icone: 'ribbon-outline', tom: 'laranja', rotulo: 'dx.k.tipoFrequente', valor: { texto: r.tipoTop.nome }, dica: { texto: 'dx.d.tipoQtd', n: r.tipoTop.valor }, positiva: null }
     ],
     barras1: { titulo: 'dx.c.atendMes', filtroMeses: true, mensal: r.mensal },
     donut: { titulo: 'dash.c.atendCategoria', centro: 'dash.centro.atendimentos', itens: r.tipos },
     barras2: { titulo: 'dash.c.atendDia', valores: r.porDia },
-    ranking: { titulo: 'dx.c.topClientes', cor: 'accent', itens: r.topClientes },
+    ranking: { titulo: 'dx.c.topClientes', cor: 'accent', itens: r.topClientes }
   };
 }
-
-const NOTIF_INTERVAL = 8000;
-const NOTIF_TICK = 15000;
-const NOTIF_MAX = 30;
 
 const NOTIF_KINDS = {
   concluido: { icone: 'checkmark-circle-outline', tom: 'verde' },
@@ -319,12 +215,9 @@ const NOTIF_KINDS = {
   erro: { icone: 'close-circle-outline', tom: 'vermelho' },
   sync: { icone: 'sync-outline', tom: 'teal' },
   falha: { icone: 'alert-circle-outline', tom: 'vermelho' },
+  novoDocumento: { icone: 'document-text-outline', tom: 'azul' },
+  novoAtendimento: { icone: 'headset-outline', tom: 'teal' }
 };
-
-const NOTIF_DOC_PREFIXES = ['Laudo_Medico', 'Exame_Sangue', 'Pedido_Compra', 'Relatorio_Vendas', 'Contrato_Servico', 'Nota_Fiscal'];
-const NOTIF_USERS = ['Mayara', 'Luis', 'Felipe', 'Henrique'];
-const NOTIF_INTEGRATIONS = ['SAP', 'TOTVS', 'Microsoft Dynamics 365', 'Google Drive', 'Oracle', 'Salesforce'];
-const NOTIF_KIND_LIST = Object.keys(NOTIF_KINDS);
 
 const NOTIF_TEXT = {
   pt: {
@@ -344,7 +237,9 @@ const NOTIF_TEXT = {
       erro: { t: 'Documento rejeitado', m: '{s} foi rejeitado por {u}.' },
       sync: { t: 'Sincronização concluída', m: '{s} sincronizou com sucesso.' },
       falha: { t: 'Falha de sincronização', m: 'A integração {s} não respondeu.' },
-    },
+      novoDocumento: { t: 'Novo documento', m: '{s} foi adicionado.' },
+      novoAtendimento: { t: 'Novo atendimento', m: '{s} foi aberto.' }
+    }
   },
   en: {
     titulo: 'Notifications',
@@ -363,7 +258,9 @@ const NOTIF_TEXT = {
       erro: { t: 'Document rejected', m: '{s} was rejected by {u}.' },
       sync: { t: 'Sync completed', m: '{s} synced successfully.' },
       falha: { t: 'Sync failure', m: 'The {s} integration did not respond.' },
-    },
+      novoDocumento: { t: 'New document', m: '{s} was added.' },
+      novoAtendimento: { t: 'New ticket', m: '{s} was opened.' }
+    }
   },
   es: {
     titulo: 'Notificaciones',
@@ -382,29 +279,11 @@ const NOTIF_TEXT = {
       erro: { t: 'Documento rechazado', m: '{s} fue rechazado por {u}.' },
       sync: { t: 'Sincronización completada', m: '{s} se sincronizó con éxito.' },
       falha: { t: 'Fallo de sincronización', m: 'La integración {s} no respondió.' },
-    },
-  },
+      novoDocumento: { t: 'Nuevo documento', m: '{s} fue agregado.' },
+      novoAtendimento: { t: 'Nueva atención', m: '{s} fue abierta.' }
+    }
+  }
 };
-
-const sortear = (lista) => lista[Math.floor(Math.random() * lista.length)];
-
-function criarNotificacao(id, date) {
-  const kind = sortear(NOTIF_KIND_LIST);
-  const integracao = kind === 'sync' || kind === 'falha';
-  const subject = integracao
-    ? sortear(NOTIF_INTEGRATIONS)
-    : `${sortear(NOTIF_DOC_PREFIXES)}_${1000 + Math.floor(Math.random() * 900)}.pdf`;
-  return { id: String(id), kind, subject, user: sortear(NOTIF_USERS), date: date || new Date(), read: false };
-}
-
-function notificacoesIniciais() {
-  const agora = Date.now();
-  return [
-    { id: 'seed-1', kind: 'concluido', subject: 'Laudo_Medico_1007.pdf', user: 'Mayara', date: new Date(agora - 2 * 60000), read: false },
-    { id: 'seed-2', kind: 'emProcesso', subject: 'Exame_Sangue_1014.pdf', user: 'Luis', date: new Date(agora - 14 * 60000), read: false },
-    { id: 'seed-3', kind: 'sync', subject: 'SAP', user: 'Felipe', date: new Date(agora - 65 * 60000), read: true },
-  ];
-}
 
 function tempoRelativo(date, agora, txt) {
   const seg = Math.max(0, Math.round((agora - date.getTime()) / 1000));
@@ -418,10 +297,10 @@ function tempoRelativo(date, agora, txt) {
 
 function kpisVisaoGeral(k) {
   return [
-    { icone: 'document-text-outline', tom: 'verde', rotulo: 'dash.kpi.processados', valor: { n: k.processed }, dica: { v: k.dProcessed || '+12%', ref: REF }, positiva: k.dProcessed ? !sinalNegativo(k.dProcessed) : true },
-    { icone: 'locate-outline', tom: 'teal', rotulo: 'dash.kpi.precisao', valor: { n: k.accuracy, dec: 1, suf: '%' }, dica: { v: k.dAccuracy || '+0.8%', ref: REF }, positiva: k.dAccuracy ? !sinalNegativo(k.dAccuracy) : true },
-    { icone: 'time-outline', tom: 'laranja', rotulo: 'dash.kpi.economizado', valor: { n: k.saved, suf: 'h' }, dica: { v: k.dProcessed || '+5.2x', ref: k.dProcessed ? REF : 'dash.maisProdutividade' }, positiva: k.dProcessed ? !sinalNegativo(k.dProcessed) : true },
-    { icone: 'eye-outline', tom: 'azul', rotulo: 'dash.kpi.emProcessamento', valor: { n: k.inProgress }, dica: { fila: k.queue }, positiva: null },
+    { icone: 'document-text-outline', tom: 'verde', rotulo: 'dash.kpi.processados', valor: { n: k.processed }, dica: { v: k.dProcessed || '0%', ref: REF }, positiva: k.dProcessed ? !sinalNegativo(k.dProcessed) : true },
+    { icone: 'locate-outline', tom: 'teal', rotulo: 'dash.kpi.precisao', valor: { n: k.accuracy, dec: 1, suf: '%' }, dica: { v: k.dAccuracy || '0%', ref: REF }, positiva: k.dAccuracy ? !sinalNegativo(k.dAccuracy) : true },
+    { icone: 'time-outline', tom: 'laranja', rotulo: 'dash.kpi.economizado', valor: { n: k.saved, suf: 'h' }, dica: { v: k.dProcessed || '0%', ref: k.dProcessed ? REF : 'dash.maisProdutividade' }, positiva: k.dProcessed ? !sinalNegativo(k.dProcessed) : true },
+    { icone: 'eye-outline', tom: 'azul', rotulo: 'dash.kpi.emProcessamento', valor: { n: k.inProgress }, dica: { fila: k.queue }, positiva: null }
   ];
 }
 
@@ -432,8 +311,7 @@ const cap = (s) => {
 
 const nomeMes = (mes, locale) => cap(new Date(2026, mes, 1).toLocaleDateString(locale, { month: 'short' }));
 const nomeDia = (i, locale) => cap(new Date(2024, 0, 1 + i).toLocaleDateString(locale, { weekday: 'short' }));
-
-const rotuloItem = (item, tr) => (item.nome !== undefined ? item.nome : tr(item.rotulo));
+const rotuloItem = (item, tr) => item.nome !== undefined ? item.nome : tr(item.rotulo);
 
 function makeTons(c) {
   return {
@@ -441,7 +319,7 @@ function makeTons(c) {
     teal: { cor: c.accent, fundo: c.tealBg },
     laranja: { cor: c.warning, fundo: c.warningBg },
     azul: { cor: c.info, fundo: c.infoBg },
-    vermelho: { cor: c.danger, fundo: c.dangerBg },
+    vermelho: { cor: c.danger, fundo: c.dangerBg }
   };
 }
 
@@ -451,9 +329,7 @@ function useLocale() {
 }
 
 function formatNumero(n, locale, dec) {
-  const opcoes = dec
-    ? { minimumFractionDigits: dec, maximumFractionDigits: dec }
-    : { maximumFractionDigits: 2 };
+  const opcoes = dec ? { minimumFractionDigits: dec, maximumFractionDigits: dec } : { maximumFractionDigits: 2 };
   return Number(n).toLocaleString(locale, opcoes);
 }
 
@@ -517,11 +393,10 @@ function FilterButton({ title, fieldLabel, options, value, defaultValue, onChang
           </View>
         )}
       </Pressable>
-
       {open && (
         <Modal visible transparent animationType="fade" onRequestClose={() => setOpen(false)}>
           <Pressable style={styles.filterOverlay} onPress={() => setOpen(false)}>
-            <Pressable style={styles.filterPanel} onPress={() => {}}>
+            <Pressable style={styles.filterPanel} onPress={() => { }}>
               <View style={styles.filterHeader}>
                 <Text style={styles.filterTitle}>{title}</Text>
                 <Pressable onPress={() => setOpen(false)} accessibilityLabel={t('perfil.fechar')}>
@@ -531,12 +406,7 @@ function FilterButton({ title, fieldLabel, options, value, defaultValue, onChang
               <Text style={styles.filterLabel}>{fieldLabel}</Text>
               <View style={styles.chipsRow}>
                 {options.map((o) => (
-                  <FilterChip
-                    key={String(o.value)}
-                    label={t(o.label)}
-                    selected={draft === o.value}
-                    onPress={() => setDraft(o.value)}
-                  />
+                  <FilterChip key={String(o.value)} label={t(o.label)} selected={draft === o.value} onPress={() => setDraft(o.value)} />
                 ))}
               </View>
               <View style={styles.filterActions}>
@@ -561,17 +431,9 @@ function NotificationItem({ item, agora, txt, onPress }) {
   const kind = NOTIF_KINDS[item.kind];
   const tons = makeTons(colors)[kind.tom];
   const textos = txt.kinds[item.kind];
-  const mensagem = textos.m.replace('{s}', item.subject).replace('{u}', item.user);
-
+  const mensagem = textos.m.replace('{s}', item.subject).replace('{u}', item.user || '');
   return (
-    <Pressable
-      onPress={() => onPress(item.id)}
-      style={({ hovered }) => [
-        styles.notifItem,
-        !item.read && styles.notifItemUnread,
-        hovered && styles.rowHover,
-      ]}
-    >
+    <Pressable onPress={() => onPress(item.id)} style={({ hovered }) => [styles.notifItem, !item.read && styles.notifItemUnread, hovered && styles.rowHover]}>
       <View style={[styles.notifIconWrap, { backgroundColor: tons.fundo }]}>
         <Ionicons name={kind.icone} size={20} color={tons.cor} />
       </View>
@@ -590,13 +452,11 @@ function NotificationsPanel({ visible, onClose, items, agora, onMarkAll, onClear
   const styles = useThemedStyles(createStyles);
   const txt = NOTIF_TEXT[language] || NOTIF_TEXT.pt;
   const temNaoLidas = items.some((n) => !n.read);
-
   if (!visible) return null;
-
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.notifOverlay} onPress={onClose}>
-        <Pressable style={styles.notifPanel} onPress={() => {}}>
+        <Pressable style={styles.notifPanel} onPress={() => { }}>
           <View style={styles.notifHeader}>
             <View style={styles.notifTitleRow}>
               <Text style={styles.notifTitle}>{txt.titulo}</Text>
@@ -609,7 +469,6 @@ function NotificationsPanel({ visible, onClose, items, agora, onMarkAll, onClear
               <Ionicons name="close" size={20} color={colors.text} />
             </Pressable>
           </View>
-
           <View style={styles.notifActions}>
             <Pressable onPress={onMarkAll} disabled={!temNaoLidas} style={!temNaoLidas && styles.notifActionDisabled}>
               <Text style={styles.notifActionText}>{txt.marcarLidas}</Text>
@@ -618,14 +477,11 @@ function NotificationsPanel({ visible, onClose, items, agora, onMarkAll, onClear
               <Text style={styles.notifActionText}>{txt.limpar}</Text>
             </Pressable>
           </View>
-
           <ScrollView style={styles.notifList} showsVerticalScrollIndicator={false}>
             {items.length === 0 ? (
               <Text style={styles.notifEmpty}>{txt.vazio}</Text>
             ) : (
-              items.map((n) => (
-                <NotificationItem key={n.id} item={n} agora={agora} txt={txt} onPress={onItemPress} />
-              ))
+              items.map((n) => <NotificationItem key={n.id} item={n} agora={agora} txt={txt} onPress={onItemPress} />)
             )}
           </ScrollView>
         </Pressable>
@@ -672,7 +528,6 @@ function BarChart({ data, sufixo = '' }) {
   const locale = useLocale();
   const fmt = (v) => formatNumero(v, locale);
   const max = Math.max(...data.map((d) => d.valor), 1);
-
   const bruto = (max * 1.05) / 4;
   const exp = Math.pow(10, Math.floor(Math.log10(bruto)));
   const f = bruto / exp;
@@ -681,41 +536,26 @@ function BarChart({ data, sufixo = '' }) {
   const top = n * passo;
   const ticks = Array.from({ length: n + 1 }, (_, i) => Number(((n - i) * passo).toFixed(2)));
   const pct = (i) => `${(i / n) * 100}%`;
-
   return (
     <View>
       <View style={styles.barsArea}>
         <View style={styles.yAxis}>
-          {ticks.map((tick, i) => (
-            <Text key={i} style={[styles.yLabel, { top: pct(i) }]}>{fmt(tick)}</Text>
-          ))}
+          {ticks.map((tick, i) => <Text key={i} style={[styles.yLabel, { top: pct(i) }]}>{fmt(tick)}</Text>)}
         </View>
         <View style={styles.barsPlot}>
-          {ticks.map((tick, i) => (
-            <View key={i} style={[styles.gridLine, { top: pct(i) }]} />
-          ))}
+          {ticks.map((tick, i) => <View key={i} style={[styles.gridLine, { top: pct(i) }]} />)}
           <View style={styles.barsRow}>
             {data.map((d, i) => (
               <View key={i} style={styles.barColumn}>
                 <Text style={styles.barValue}>{`${fmt(d.valor)}${sufixo}`}</Text>
-                <View
-                  style={[
-                    styles.bar,
-                    {
-                      height: `${(d.valor / top) * 100}%`,
-                      backgroundColor: shade(i, data.length, colors.chartLight, colors.chartDark),
-                    },
-                  ]}
-                />
+                <View style={[styles.bar, { height: `${(d.valor / top) * 100}%`, backgroundColor: shade(i, data.length, colors.chartLight, colors.chartDark) }]} />
               </View>
             ))}
           </View>
         </View>
       </View>
       <View style={styles.xAxis}>
-        {data.map((d, i) => (
-          <Text key={i} style={styles.xLabel}>{d.rotulo}</Text>
-        ))}
+        {data.map((d, i) => <Text key={i} style={styles.xLabel}>{d.rotulo}</Text>)}
       </View>
     </View>
   );
@@ -728,35 +568,17 @@ function DonutChart({ data, size = 190, stroke = 38, centerValue, centerLabel })
   const circumference = 2 * Math.PI * radius;
   const total = data.reduce((sum, d) => sum + d.value, 0);
   let offset = 0;
-
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={size} height={size}>
-        <G rotation={-90} origin={`${size / 2}, ${size / 2}`}>
+        <G rotation={-90} originX={size / 2} originY={size / 2}>
           {total === 0 ? (
-            <Circle
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              stroke={colors.divider}
-              strokeWidth={stroke}
-              fill="none"
-            />
+            <Circle cx={size / 2} cy={size / 2} r={radius} stroke={colors.divider} strokeWidth={stroke} fill="none" />
           ) : (
             data.map((d, i) => {
               const length = (d.value / total) * circumference;
               const circle = (
-                <Circle
-                  key={i}
-                  cx={size / 2}
-                  cy={size / 2}
-                  r={radius}
-                  stroke={d.color}
-                  strokeWidth={stroke}
-                  strokeDasharray={`${length} ${circumference - length}`}
-                  strokeDashoffset={-offset}
-                  fill="none"
-                />
+                <Circle key={i} cx={size / 2} cy={size / 2} r={radius} stroke={d.color} strokeWidth={stroke} strokeDasharray={`${length} ${circumference - length}`} strokeDashoffset={-offset} fill="none" />
               );
               offset += length;
               return circle;
@@ -786,12 +608,7 @@ function ListaProgresso({ itens, sufixo = '', maximo, cor }) {
             <Text style={styles.rankValue}>{`${formatNumero(item.valor, locale)}${sufixo}`}</Text>
           </View>
           <View style={styles.rankTrack}>
-            <View
-              style={[
-                styles.rankFill,
-                { width: `${Math.min((item.valor / teto) * 100, 100)}%`, backgroundColor: cor },
-              ]}
-            />
+            <View style={[styles.rankFill, { width: `${Math.min((item.valor / teto) * 100, 100)}%`, backgroundColor: cor }]} />
           </View>
         </View>
       ))}
@@ -805,7 +622,7 @@ function StatusBadge({ status }) {
   const variants = {
     concluido: [styles.badgeConclusao, styles.badgeConclusaoText],
     emProcesso: [styles.badgeRevisao, styles.badgeRevisaoText],
-    erro: [styles.badgeErro, styles.badgeErroText],
+    erro: [styles.badgeErro, styles.badgeErroText]
   };
   const [badgeStyle, textStyle] = variants[status] || variants.emProcesso;
   return (
@@ -819,12 +636,11 @@ function ActivityRow({ activity, onOpen }) {
   const { colors } = usePreferences();
   const styles = useThemedStyles(createStyles);
   const locale = useLocale();
-  const data = `${activity.date.toLocaleDateString(locale)} ${activity.date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`;
+  const data = activity.date
+    ? `${activity.date.toLocaleDateString(locale)} ${activity.date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`
+    : '-';
   return (
-    <Pressable
-      style={({ hovered }) => [styles.row, hovered && styles.rowHover]}
-      onPress={() => onOpen && onOpen(activity)}
-    >
+    <Pressable style={({ hovered }) => [styles.row, hovered && styles.rowHover]} onPress={() => onOpen && onOpen(activity)}>
       <View style={[styles.cell, styles.cellDoc]}>
         <View style={styles.cellDocInner}>
           <Ionicons name="document-text-outline" size={12} color={colors.text} style={styles.fileIcon} />
@@ -850,46 +666,32 @@ function ActivityRow({ activity, onOpen }) {
 export default function Dashboard({
   activeMenu = 'dashboard',
   onNavigate,
-  documentos = null,
-  integracoes = INTEGRACOES,
-  atendimentos = ATENDIMENTOS,
+  documentos = EMPTY_ARRAY,
+  integracoes = EMPTY_ARRAY,
+  atendimentos = EMPTY_ARRAY,
+  notificacoes = EMPTY_ARRAY,
+  onMarcarTodas,
+  onMarcarLida,
+  onLimparNotificacoes,
   activities,
   onSearch,
   onOpenNotifications,
   onOpenProfile,
   onSeeAllActivities,
-  onOpenActivity,
+  onOpenActivity
 }) {
   const { colors, t } = usePreferences();
   const tr = useTr();
   const styles = useThemedStyles(createStyles);
   const locale = useLocale();
   const { user } = useUser();
-
   const [search, setSearch] = useState('');
   const [period, setPeriod] = useState(DEFAULT_PERIOD);
   const [chartRange, setChartRange] = useState(DEFAULT_RANGE);
   const [abaAtiva, setAbaAtiva] = useState('visao-geral');
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifs, setNotifs] = useState(notificacoesIniciais);
   const [agora, setAgora] = useState(Date.now());
-  const notifCounter = useRef(0);
-
-  useEffect(() => {
-    const novas = setInterval(() => {
-      notifCounter.current += 1;
-      const nova = criarNotificacao(`live-${notifCounter.current}-${Date.now()}`);
-      setNotifs((prev) => [nova, ...prev].slice(0, NOTIF_MAX));
-      setAgora(Date.now());
-    }, NOTIF_INTERVAL);
-    const relogio = setInterval(() => setAgora(Date.now()), NOTIF_TICK);
-    return () => {
-      clearInterval(novas);
-      clearInterval(relogio);
-    };
-  }, []);
-
-  const naoLidas = notifs.filter((n) => !n.read).length;
+  const naoLidas = notificacoes.filter((n) => !n.read).length;
 
   function handleOpenNotifications() {
     setAgora(Date.now());
@@ -897,67 +699,35 @@ export default function Dashboard({
     if (onOpenNotifications) onOpenNotifications();
   }
 
-  function handleMarkAll() {
-    setNotifs((prev) => prev.map((n) => ({ ...n, read: true })));
-  }
-
-  function handleClearNotifs() {
-    setNotifs([]);
-  }
-
-  function handleNotifPress(id) {
-    setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-  }
-
   const primeiroNome = (user.nome || '').trim().split(/\s+/)[0] || '';
-
-  const real = useMemo(
-    () => (Array.isArray(documentos) ? montarDashboard(documentos, period) : null),
-    [documentos, period]
-  );
+  const real = useMemo(() => montarDashboard(Array.isArray(documentos) ? documentos : [], period), [documentos, period]);
   const realIntegracoes = useMemo(() => montarIntegracoes(integracoes), [integracoes]);
   const realAtendimentos = useMemo(() => montarAtendimentos(atendimentos), [atendimentos]);
-
   const dias = useMemo(() => Array.from({ length: 7 }, (_, i) => nomeDia(i, locale)), [locale]);
   const porDia = (valores) => dias.map((rotulo, i) => ({ rotulo, valor: valores[i] }));
-  const daSerie = (serie) =>
-    serie.map((s) => ({ rotulo: s.chave ? tr(s.chave) : s.rotulo, valor: s.valor }));
-
+  const daSerie = (serie) => serie.map((s) => ({ rotulo: s.chave ? tr(s.chave) : s.rotulo, valor: s.valor }));
   const visaoGeral = abaAtiva === 'visao-geral';
   const abaReal = !!real && (abaAtiva === 'visao-geral' || abaAtiva === 'documentos');
-
   let dados;
   if (abaReal) dados = dadosReais(abaAtiva, real);
   else if (abaAtiva === 'integracoes') dados = dadosIntegracoes(realIntegracoes, locale);
   else if (abaAtiva === 'atendimentos') dados = dadosAtendimentos(realAtendimentos);
-  else dados = DADOS[abaAtiva];
-
-  const kpiValores = real ? real.kpis : KPIS_BY_PERIOD[period];
+  else dados = dadosReais('documentos', real);
+  const kpiValores = real.kpis;
   const mostraPeriodo = visaoGeral || abaReal;
-
   const kpis = visaoGeral ? kpisVisaoGeral(kpiValores) : dados.kpis;
-
   const barras1Dados = dados.barras1.filtroMeses
-    ? (dados.barras1.mensal || MONTHLY)
-        .slice(-chartRange)
-        .map((m) => ({ rotulo: nomeMes(m.mes, locale), valor: m.valor }))
-    : dados.barras1.serie
-      ? daSerie(dados.barras1.serie)
-      : porDia(dados.barras1.valores);
-
-  const barras2Dados = dados.barras2.serie
-    ? daSerie(dados.barras2.serie)
-    : porDia(dados.barras2.valores);
-
+    ? (dados.barras1.mensal || EMPTY_ARRAY).slice(-chartRange).map((m) => ({ rotulo: nomeMes(m.mes, locale), valor: m.valor }))
+    : dados.barras1.serie ? daSerie(dados.barras1.serie) : porDia(dados.barras1.valores);
+  const barras2Dados = dados.barras2.serie ? daSerie(dados.barras2.serie) : porDia(dados.barras2.valores);
   const donutDados = dados.donut.itens.map((item, i) => ({
     label: rotuloItem(item, tr),
     value: item.valor,
-    color: colors.palette[i % colors.palette.length],
+    color: (item.cor && resolverCor(item.cor, colors)) || colors.palette[i % colors.palette.length]
   }));
   const donutTotal = donutDados.reduce((soma, d) => soma + d.value, 0);
   const donutCentro = visaoGeral ? kpiValores.processed : donutTotal;
-
-  const listaAtividades = activities || (real ? real.atividades : RECENT_ACTIVITY);
+  const listaAtividades = activities || (real ? real.atividades : EMPTY_ARRAY);
 
   function handleNavigate(key) {
     if (onNavigate) onNavigate(key);
@@ -966,24 +736,14 @@ export default function Dashboard({
   return (
     <View style={styles.container}>
       <MenuGlobal activeMenu={activeMenu} onNavigate={handleNavigate} />
-
-      <ScrollView
-        style={styles.main}
-        contentContainerStyle={styles.mainContent}
-        showsVerticalScrollIndicator={false}
-      >
+      <ScrollView style={styles.main} contentContainerStyle={styles.mainContent} showsVerticalScrollIndicator={false}>
         <View style={styles.headerRow}>
           <View>
             <Text style={styles.title}>{t('dash.ola').replace('{nome}', primeiroNome)}</Text>
             <Text style={styles.subtitle}>{t('dash.resumo')}</Text>
           </View>
-          <UserHeader
-            onOpenNotifications={handleOpenNotifications}
-            onOpenProfile={onOpenProfile}
-            notificationCount={naoLidas}
-          />
+          <UserHeader onOpenNotifications={handleOpenNotifications} onOpenProfile={onOpenProfile} notificationCount={naoLidas} />
         </View>
-
         <View style={styles.toolbar}>
           <View style={styles.searchBox}>
             <Ionicons name="search" size={18} color={colors.text} />
@@ -1011,7 +771,6 @@ export default function Dashboard({
             </View>
           ) : null}
         </View>
-
         <View style={styles.tabs}>
           {ABAS.map((aba) => {
             const ativa = aba.id === abaAtiva;
@@ -1020,30 +779,17 @@ export default function Dashboard({
                 key={aba.id}
                 onPress={() => setAbaAtiva(aba.id)}
                 accessibilityRole="button"
-                style={({ hovered }) => [
-                  styles.tab,
-                  hovered && !ativa && styles.tabHover,
-                  ativa && styles.tabActive,
-                ]}
+                style={({ hovered }) => [styles.tab, hovered && !ativa && styles.tabHover, ativa && styles.tabActive]}
               >
-                <Ionicons
-                  name={aba.icone}
-                  size={16}
-                  color={ativa ? colors.onPrimary : colors.text}
-                  style={styles.tabIcon}
-                />
+                <Ionicons name={aba.icone} size={16} color={ativa ? colors.onPrimary : colors.text} style={styles.tabIcon} />
                 <Text style={[styles.tabText, ativa && styles.tabTextActive]}>{t(aba.rotulo)}</Text>
               </Pressable>
             );
           })}
         </View>
-
         <View style={styles.kpiRow}>
-          {kpis.map((kpi) => (
-            <KpiCard key={kpi.rotulo} {...kpi} />
-          ))}
+          {kpis.map((kpi) => <KpiCard key={kpi.rotulo} {...kpi} />)}
         </View>
-
         <View style={styles.chartsRow}>
           <View style={styles.chartCard}>
             <View style={styles.chartCardHeader}>
@@ -1062,32 +808,24 @@ export default function Dashboard({
             </View>
             <BarChart data={barras1Dados} sufixo={dados.barras1.sufixo} />
           </View>
-
           <View style={styles.chartCard}>
             <View style={styles.chartCardHeader}>
               <Text style={styles.cardTitle}>{tr(dados.donut.titulo)}</Text>
             </View>
             <View style={styles.donutBody}>
-              <DonutChart
-                data={donutDados}
-                centerValue={donutCentro.toLocaleString(locale)}
-                centerLabel={tr(dados.donut.centro)}
-              />
+              <DonutChart data={donutDados} centerValue={donutCentro.toLocaleString(locale)} centerLabel={tr(dados.donut.centro)} />
               <View style={styles.legend}>
                 {donutDados.map((d, i) => (
                   <View key={i} style={styles.legendItem}>
                     <View style={[styles.legendDot, { backgroundColor: d.color }]} />
                     <Text style={styles.legendLabel}>{d.label}</Text>
-                    <Text style={styles.legendValue}>
-                      {donutTotal === 0 ? 0 : Math.round((d.value / donutTotal) * 100)}%
-                    </Text>
+                    <Text style={styles.legendValue}>{donutTotal === 0 ? 0 : Math.round((d.value / donutTotal) * 100)}%</Text>
                   </View>
                 ))}
               </View>
             </View>
           </View>
         </View>
-
         <View style={styles.chartsRow}>
           <View style={styles.chartCard}>
             <View style={styles.chartCardHeader}>
@@ -1095,7 +833,6 @@ export default function Dashboard({
             </View>
             <BarChart data={barras2Dados} sufixo={dados.barras2.sufixo} />
           </View>
-
           <View style={styles.chartCard}>
             <View style={styles.chartCardHeader}>
               <Text style={styles.cardTitle}>{tr(dados.ranking.titulo)}</Text>
@@ -1103,16 +840,10 @@ export default function Dashboard({
             {dados.ranking.itens.length === 0 ? (
               <Text style={styles.emptyText}>{t('dash.nenhumaAtividade')}</Text>
             ) : (
-              <ListaProgresso
-                itens={dados.ranking.itens}
-                sufixo={dados.ranking.sufixo}
-                maximo={dados.ranking.maximo}
-                cor={colors[dados.ranking.cor]}
-              />
+              <ListaProgresso itens={dados.ranking.itens} sufixo={dados.ranking.sufixo} maximo={dados.ranking.maximo} cor={resolverCor(dados.ranking.cor, colors)} />
             )}
           </View>
         </View>
-
         {visaoGeral ? (
           <View style={styles.card}>
             <View style={styles.cardTop}>
@@ -1121,7 +852,6 @@ export default function Dashboard({
                 <Text style={styles.seeAll}>{t('dash.verTodos')}</Text>
               </Pressable>
             </View>
-
             <View style={styles.tableHeader}>
               <View style={styles.cellDoc}>
                 <Text style={[styles.headerText, styles.headerTextSmall]}>{t('dash.col.documento')}</Text>
@@ -1139,26 +869,22 @@ export default function Dashboard({
                 <Text style={styles.headerText}>{t('dash.col.usuario')}</Text>
               </View>
             </View>
-
             {listaAtividades.length === 0 ? (
               <Text style={styles.emptyText}>{t('dash.nenhumaAtividade')}</Text>
             ) : (
-              listaAtividades.map((a) => (
-                <ActivityRow key={a.id} activity={a} onOpen={onOpenActivity} />
-              ))
+              listaAtividades.map((a) => <ActivityRow key={a.id} activity={a} onOpen={onOpenActivity} />)
             )}
           </View>
         ) : null}
       </ScrollView>
-
       <NotificationsPanel
         visible={notifOpen}
         onClose={() => setNotifOpen(false)}
-        items={notifs}
+        items={notificacoes}
         agora={agora}
-        onMarkAll={handleMarkAll}
-        onClear={handleClearNotifs}
-        onItemPress={handleNotifPress}
+        onMarkAll={onMarcarTodas}
+        onClear={onLimparNotificacoes}
+        onItemPress={onMarcarLida}
       />
     </View>
   );

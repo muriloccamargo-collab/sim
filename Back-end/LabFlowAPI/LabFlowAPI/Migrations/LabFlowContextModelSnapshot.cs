@@ -22,6 +22,108 @@ namespace LabFlowAPI.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("LabFlowAPI.Models.Atendimento", b =>
+                {
+                    b.Property<int>("IdAtendimento")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("IdAtendimento"));
+
+                    b.Property<string>("Assunto")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("AtualizadoEm")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Categoria")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Descricao")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("Documento")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Prioridade")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Protocolo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Responsavel")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Solicitante")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("IdAtendimento");
+
+                    b.HasIndex("CriadoEm");
+
+                    b.HasIndex("Protocolo")
+                        .IsUnique();
+
+                    b.ToTable("Atendimentos");
+                });
+
+            modelBuilder.Entity("LabFlowAPI.Models.AtendimentoHistorico", b =>
+                {
+                    b.Property<int>("IdAtendimentoHistorico")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("IdAtendimentoHistorico"));
+
+                    b.Property<string>("Chave")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime>("DataHora")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("IdAtendimento")
+                        .HasColumnType("int");
+
+                    b.HasKey("IdAtendimentoHistorico");
+
+                    b.HasIndex("IdAtendimento");
+
+                    b.ToTable("AtendimentoHistoricos");
+                });
+
             modelBuilder.Entity("LabFlowAPI.Models.Documento", b =>
                 {
                     b.Property<int>("IdDocumento")
@@ -348,6 +450,18 @@ namespace LabFlowAPI.Migrations
                     b.ToTable("Validacao");
                 });
 
+            modelBuilder.Entity("LabFlowAPI.Models.AtendimentoHistorico", b =>
+                {
+                    b.HasOne("LabFlowAPI.Models.Atendimento", "IdAtendimentoNavigation")
+                        .WithMany("AtendimentoHistoricos")
+                        .HasForeignKey("IdAtendimento")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("AtendimentoHistorico_Atendimento");
+
+                    b.Navigation("IdAtendimentoNavigation");
+                });
+
             modelBuilder.Entity("LabFlowAPI.Models.Documento", b =>
                 {
                     b.HasOne("LabFlowAPI.Models.Usuario", "IdUsuarioNavigation")
@@ -415,6 +529,11 @@ namespace LabFlowAPI.Migrations
                     b.Navigation("IdExtracaoNavigation");
 
                     b.Navigation("IdRevisorNavigation");
+                });
+
+            modelBuilder.Entity("LabFlowAPI.Models.Atendimento", b =>
+                {
+                    b.Navigation("AtendimentoHistoricos");
                 });
 
             modelBuilder.Entity("LabFlowAPI.Models.Documento", b =>

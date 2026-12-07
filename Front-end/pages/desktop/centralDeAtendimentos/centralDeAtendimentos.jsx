@@ -2,36 +2,23 @@ import React, { useMemo, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, Modal, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { usePreferences, useThemedStyles } from '../../../context/PreferencesContext';
+import { useAtendimentos } from '../../../context/AtendimentosContext';
 import { createStyles } from './centralDeAtendimentosStyle';
 import MenuGlobal from '../../../Components/MenuGlobal/MenuGlobal';
 
 const PAGE_SIZE = 10;
-const TOTAL_ATENDIMENTOS = 48;
 
 const TIPOS = ['Suporte', 'Validação', 'Integração', 'Relatório', 'Documento'];
-const PRIORIDADES = ['Alta', 'Média', 'Baixa'];
+const PRIORIDADES = ['alta', 'media', 'baixa'];
+const PRIORIDADE_LABEL = { alta: 'Alta', media: 'Média', baixa: 'Baixa' };
 const EMPTY_FILTERS = { tipos: [], prioridades: [] };
 
-const CLIENTES = [
-  'Microsoft Ltda.', 'Google Brasil', 'Amazon Serviços', 'Oracle do Brasil', 'SAP Consultoria',
-  'Itaú Unibanco', 'Natura Cosméticos', 'Magazine Luiza', 'Petrobras S.A.', 'Embraer S.A.',
-  'Ambev S.A.', 'Vale S.A.', 'Nubank Pagamentos', 'Localiza Hertz',
-];
-
-const pad = (n) => String(n).padStart(2, '0');
-
-const ATENDIMENTOS = Array.from({ length: TOTAL_ATENDIMENTOS }, (_, index) => {
-  const dia = ((index * 7) % 28) + 1;
-  const mes = ((index * 5) % 10) + 1;
-  return {
-    id: index + 1,
-    protocolo: `ATD-${String(4832 + index * 4 + (index % 3)).padStart(6, '0')}`,
-    tipo: TIPOS[(index * 3 + Math.floor(index / 5)) % TIPOS.length],
-    prioridade: PRIORIDADES[(index * 7 + Math.floor(index / 3)) % PRIORIDADES.length],
-    cliente: CLIENTES[(index * 5 + 2) % CLIENTES.length],
-    data: `${pad(dia)}/${pad(mes)}/2026`,
-  };
-});
+function formatarData(valor) {
+  if (!valor) return '—';
+  const d = new Date(valor);
+  if (Number.isNaN(d.getTime())) return String(valor);
+  return d.toLocaleDateString('pt-BR');
+}
 
 function getPageItems(current, total) {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
@@ -48,14 +35,14 @@ function getPageItems(current, total) {
 function PriorityBadge({ prioridade }) {
   const styles = useThemedStyles(createStyles);
   const variants = {
-    Alta: [styles.badgeAlta, styles.badgeAltaText],
-    'Média': [styles.badgeMedia, styles.badgeMediaText],
-    Baixa: [styles.badgeBaixa, styles.badgeBaixaText],
+    alta: [styles.badgeAlta, styles.badgeAltaText],
+    media: [styles.badgeMedia, styles.badgeMediaText],
+    baixa: [styles.badgeBaixa, styles.badgeBaixaText],
   };
-  const [badgeStyle, textStyle] = variants[prioridade] || variants['Média'];
+  const [badgeStyle, textStyle] = variants[prioridade] || variants.media;
   return (
     <View style={[styles.badge, badgeStyle]}>
-      <Text style={[styles.badgeText, textStyle]}>{prioridade}</Text>
+      <Text style={[styles.badgeText, textStyle]}>{PRIORIDADE_LABEL[prioridade] || prioridade}</Text>
     </View>
   );
 }
@@ -66,7 +53,6 @@ function AtendimentoRow({ item, onActions, onOpen }) {
   return (
     <Pressable
       onPress={() => onOpen(item)}
-      accessibilityRole="button"
       accessibilityLabel={`Abrir atendimento ${item.protocolo}`}
       style={({ hovered }) => [styles.row, hovered && styles.rowHover]}
     >
@@ -83,7 +69,7 @@ function AtendimentoRow({ item, onActions, onOpen }) {
         <Text style={styles.cellText} numberOfLines={1}>{item.cliente}</Text>
       </View>
       <View style={[styles.cell, styles.cellData]}>
-        <Text style={styles.cellText}>{item.data}</Text>
+        <Text style={styles.cellText}>{formatarData(item.criadoEm)}</Text>
       </View>
       <View style={[styles.cell, styles.cellAcoes, styles.cellLast]}>
         <Pressable
@@ -118,6 +104,7 @@ export default function CentralDeAtendimentos({
 }) {
   const { colors } = usePreferences();
   const styles = useThemedStyles(createStyles);
+  const { atendimentos, carregando, erro } = useAtendimentos();
 
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -130,12 +117,16 @@ export default function CentralDeAtendimentos({
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return ATENDIMENTOS.filter((item) => {
+    return atendimentos.filter((item) => {
       if (
         term &&
-        ![item.protocolo, item.tipo, item.prioridade, item.cliente, item.data].some((value) =>
-          value.toLowerCase().includes(term)
-        )
+        ![
+          item.protocolo,
+          item.tipo,
+          PRIORIDADE_LABEL[item.prioridade] || item.prioridade,
+          item.cliente,
+          formatarData(item.criadoEm),
+        ].some((value) => String(value || '').toLowerCase().includes(term))
       ) {
         return false;
       }
@@ -143,7 +134,7 @@ export default function CentralDeAtendimentos({
       if (filters.prioridades.length && !filters.prioridades.includes(item.prioridade)) return false;
       return true;
     });
-  }, [search, filters]);
+  }, [atendimentos, search, filters]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -212,6 +203,10 @@ export default function CentralDeAtendimentos({
     openItem(item);
   }
 
+  const textoVazio = carregando
+    ? 'Carregando atendimentos...'
+    : erro || 'Nenhum atendimento encontrado.';
+
   return (
     <View style={styles.container}>
       <MenuGlobal activeMenu={activeMenu} onNavigate={handleNavigate} />
@@ -265,7 +260,7 @@ export default function CentralDeAtendimentos({
           </View>
 
           {visible.length === 0 ? (
-            <Text style={styles.emptyText}>Nenhum atendimento encontrado.</Text>
+            <Text style={styles.emptyText}>{textoVazio}</Text>
           ) : (
             visible.map((item) => (
               <AtendimentoRow key={item.id} item={item} onActions={openActions} onOpen={openItem} />
@@ -328,7 +323,12 @@ export default function CentralDeAtendimentos({
             <Text style={styles.filterLabel}>Prioridade</Text>
             <View style={styles.chipsRow}>
               {PRIORIDADES.map((p) => (
-                <FilterChip key={p} label={p} selected={draft.prioridades.includes(p)} onPress={() => toggleDraft('prioridades', p)} />
+                <FilterChip
+                  key={p}
+                  label={PRIORIDADE_LABEL[p]}
+                  selected={draft.prioridades.includes(p)}
+                  onPress={() => toggleDraft('prioridades', p)}
+                />
               ))}
             </View>
 

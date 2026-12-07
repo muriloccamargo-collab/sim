@@ -1,7 +1,5 @@
-
-import { Platform } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { apiRequest, resolverApiUrl } from "./api";
+import { apiRequest } from "./api";
+import { documentosParaMobile, extrairLista } from "./adaptador";
 
 const LIMITE_DOCUMENTO = 20 * 1024 * 1024;
 
@@ -20,7 +18,7 @@ export async function enviarDocumento(arquivo, tipoDocumento = "") {
 
   formulario.append("TipoDocumento", tipoDocumento || "");
 
-  if (Platform.OS === "web" && arquivo.file) {
+  if (arquivo.file) {
     formulario.append("Arquivo", arquivo.file, arquivo.name);
   } else {
     formulario.append("Arquivo", {
@@ -30,158 +28,107 @@ export async function enviarDocumento(arquivo, tipoDocumento = "") {
     });
   }
 
-  return apiRequest("/api/Documento", {
-    method: "POST",
-    body: formulario,
-  });
+  return apiRequest("/Documento", { method: "POST", body: formulario });
 }
 
-export function listarDocumentos(filtros = {}) {
+export async function listarDocumentos(filtros = {}) {
   const pagina = filtros.pagina || 1;
   const tamanho = filtros.tamanho || 20;
 
-  let rota = `/api/Documento?pagina=${pagina}&tamanho=${tamanho}`;
+  let rota = `/Documento?pagina=${pagina}&tamanho=${tamanho}`;
 
   if (filtros.status) {
     rota += `&status=${encodeURIComponent(filtros.status)}`;
   }
 
-  return apiRequest(rota);
+  return documentosParaMobile(await apiRequest(rota));
 }
 
-export function buscarDocumento(id) {
-  return apiRequest(`/api/Documento/${id}`);
+export async function buscarDocumento(id) {
+  return documentosParaMobile([await apiRequest(`/Documento/${id}`)])[0];
 }
 
-export function processarDocumento(id) {
-  return apiRequest(`/api/Documento/${id}/processar`, {
+export function processarDocumento(id, camposSolicitados) {
+  return apiRequest(`/Documento/${id}/processar`, {
     method: "POST",
+    body: camposSolicitados?.length
+      ? JSON.stringify({ camposSolicitados })
+      : undefined,
   });
 }
 
 export function excluirDocumento(id) {
-  return apiRequest(`/api/Documento/${id}`, {
-    method: "DELETE",
-  });
+  return apiRequest(`/Documento/${id}`, { method: "DELETE" });
 }
 
-export function buscarExtracoes(idDocumento) {
-  return apiRequest(`/api/Extracao/documento/${idDocumento}`);
+export async function buscarExtracoes(idDocumento) {
+  return extrairLista(await apiRequest(`/Extracao/documento/${idDocumento}`));
 }
 
 export function buscarExtracao(idExtracao) {
-  return apiRequest(`/api/Extracao/${idExtracao}`);
+  return apiRequest(`/Extracao/${idExtracao}`);
 }
 
-export function buscarHistorico(idDocumento) {
-  return apiRequest(`/api/Documento/${idDocumento}/historico`);
+// Salva a extração revisada/editada à mão (botão "Salvar Análise").
+// A API expõe POST /Extracao, que cria uma extração nova para o documento.
+export function salvarExtracao(dados) {
+  return apiRequest("/Extracao", {
+    method: "POST",
+    body: JSON.stringify(dados),
+  });
 }
 
-export async function baixarDocumento(id) {
-  return apiRequest(`/api/Documento/${id}/arquivo`);
+export async function buscarHistorico(idDocumento) {
+  return extrairLista(await apiRequest(`/Documento/${idDocumento}/historico`));
 }
 
-export async function obterArquivoPreVisualizacao(
-  id,
-  formato,
-  nomeArquivo
-) {
+// ---------------------------------------------------------------
+// Pré-visualização
+// ---------------------------------------------------------------
+
+const FORMATOS_PDF = ["pdf", "docx", "xlsx", "tif", "tiff"];
+const FORMATOS_IMAGEM = ["png", "jpg", "jpeg"];
+const FORMATOS_TEXTO = ["txt"];
+
+function extensaoDe(formato, nomeArquivo) {
+  let extensao = String(formato || "").trim().toLowerCase().replace(/^\./, "");
+
+  if (!extensao && nomeArquivo) {
+    extensao = String(nomeArquivo).split(".").pop().toLowerCase();
+  }
+
+  return extensao;
+}
+
+export function urlDeVisualizacao(id, extensao) {
+  return FORMATOS_PDF.includes(extensao)
+    ? `/Documento/${id}/pdf`
+    : `/Documento/${id}/arquivo`;
+}
+
+export async function obterArquivoPreVisualizacao(id, formato, nomeArquivo) {
   const idDocumento = String(id ?? "").trim();
 
   if (!/^\d+$/.test(idDocumento)) {
     throw new Error("ID do documento inválido.");
   }
 
-  let extensao = String(formato || "").trim().toLowerCase();
-  extensao = extensao.replace(/^\./, "");
-
-  if (!extensao && nomeArquivo) {
-    extensao = String(nomeArquivo)
-      .split(".")
-      .pop()
-      .toLowerCase();
-  }
-
-  const formatosPdf = ["pdf", "docx", "xlsx", "tif", "tiff"];
-  const formatosImagem = ["png", "jpg", "jpeg"];
-  const formatosTexto = ["txt"];
+  const extensao = extensaoDe(formato, nomeArquivo);
 
   let tipo;
-  let endpoint;
 
-  if (formatosPdf.includes(extensao)) {
-    tipo = "pdf";
-    endpoint = "pdf";
-  } else if (formatosImagem.includes(extensao)) {
-    tipo = "imagem";
-    endpoint = "arquivo";
-  } else if (formatosTexto.includes(extensao)) {
-    tipo = "texto";
-    endpoint = "arquivo";
-  } else {
+  if (FORMATOS_PDF.includes(extensao)) tipo = "pdf";
+  else if (FORMATOS_IMAGEM.includes(extensao)) tipo = "imagem";
+  else if (FORMATOS_TEXTO.includes(extensao)) tipo = "texto";
+  else {
     throw new Error(
       `O formato "${extensao || "desconhecido"}" não possui pré-visualização disponível.`
     );
   }
 
-  const token = await AsyncStorage.getItem("@labflow/token");
+  const blob = await apiRequest(urlDeVisualizacao(idDocumento, extensao), {
+    responseType: "blob",
+  });
 
-  const headers = token
-    ? { Authorization: `Bearer ${token}` }
-    : {};
-
-  const url =
-    `${resolverApiUrl()}/api/Documento/${encodeURIComponent(idDocumento)}/${endpoint}`;
-
-  if (Platform.OS !== "web") {
-    if (tipo === "imagem") {
-      return {
-        tipo,
-        uri: url,
-        headers,
-      };
-    }
-
-    return {
-      tipo: "nao-suportado",
-      mensagem:
-        "A pré-visualização deste formato ainda não está disponível no aplicativo nativo.",
-    };
-  }
-
-  const resposta = await fetch(url, { headers });
-
-  if (!resposta.ok) {
-    const corpo = await resposta.text();
-
-    let mensagem = corpo;
-
-    try {
-      const json = corpo ? JSON.parse(corpo) : null;
-
-      mensagem =
-        json?.message ||
-        json?.mensagem ||
-        json?.erro ||
-        json?.error ||
-        json?.detail ||
-        json?.title ||
-        corpo;
-    } catch {
-      // Resposta em texto.
-    }
-
-    throw new Error(
-      `Erro ${resposta.status} ao carregar o documento: ${
-        mensagem || resposta.statusText
-      }`
-    );
-  }
-
-  const blob = await resposta.blob();
-
-  return {
-    tipo,
-    blob,
-  };
+  return { tipo, blob };
 }

@@ -23,6 +23,7 @@ const traducoes = {
 
     // Login
     login: "Entrar",
+    entrando: "Entrando...",
     tituloLogin: "Login",
     boasVindas: "Bem-vindo(a)",
     email: "E-mail",
@@ -107,6 +108,7 @@ const traducoes = {
 
     // Login
     login: "Sign in",
+    entrando: "Signing in...",
     tituloLogin: "Login",
     boasVindas: "Welcome",
     email: "Email",
@@ -191,6 +193,7 @@ const traducoes = {
 
     // Login
     login: "Iniciar sesión",
+    entrando: "Iniciando sesión...",
     tituloLogin: "Acceso",
     boasVindas: "¡Bienvenido(a)!",
     email: "Correo electrónico",

@@ -280,6 +280,29 @@ export const criarAnaliseStyles = (cores, modoEscuro) =>
       borderBottomColor: cores.borda,
     },
 
+    // Aviso exibido quando a leitura funcionou mas nada foi extraído.
+    avisoSemDados: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 8,
+      borderWidth: 1,
+      borderRadius: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 9,
+    },
+
+    textoAvisoSemDados: {
+      flex: 1,
+      fontSize: 12,
+      lineHeight: 17,
+    },
+
+    dicaAvisoSemDados: {
+      fontSize: 11,
+      lineHeight: 16,
+      marginTop: 8,
+    },
+
     nomeResumoExtracao: {
       flex: 1,
       fontSize: 12,

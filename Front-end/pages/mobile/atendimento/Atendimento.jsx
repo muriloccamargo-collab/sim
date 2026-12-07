@@ -1,5 +1,5 @@
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -17,6 +17,10 @@ import { useTema } from "../tema/TemaContext";
 
 import { carregarDocumentos } from "../services/consulta";
 import { useConsultaComFoco } from "../services/useConsultaComFoco";
+import {
+  listarValidacoesPendentes,
+  buscarValidacao,
+} from "../services/validacaoService";
 
 import {
   filtrarPorStatus,
@@ -40,6 +44,85 @@ export default function Atendimento({ navigation }) {
     () => normalizarDocumentos(dados?.documentos ?? []),
     [dados]
   );
+
+  // Correção pendente de cada documento.
+  //
+  // A fila /Validacao/pendentes só devolve o idValidacao. Para saber o
+  // resultado e a observação do revisor é preciso buscar cada validação
+  // em /Validacao/{id}. Fazemos isso só para os documentos em revisão,
+  // que são poucos, e em paralelo. Se a rota responder 403 (Funcionário
+  // não tem fila) o mapa fica vazio e o card segue sem essa linha.
+  const [correcoes, setCorrecoes] = useState({});
+
+  const idsEmRevisao = useMemo(
+    () =>
+      documentos
+        .filter((documento) => documento.rotulo === "Revisando")
+        .map((documento) => documento.idDocumento)
+        .join(","),
+    [documentos]
+  );
+
+  useEffect(() => {
+    let ativo = true;
+
+    async function carregarCorrecoes() {
+      try {
+        const fila = await listarValidacoesPendentes();
+
+        if (!Array.isArray(fila) || fila.length === 0) {
+          if (ativo) setCorrecoes({});
+          return;
+        }
+
+        // A fila vem ordenada: o último id de cada documento vale.
+        const idPorDocumento = new Map();
+
+        for (const item of fila) {
+          if (item?.idDocumento != null && item?.idValidacao != null) {
+            idPorDocumento.set(
+              String(item.idDocumento),
+              item.idValidacao
+            );
+          }
+        }
+
+        const entradas = await Promise.all(
+          [...idPorDocumento.entries()].map(
+            async ([idDocumento, idValidacao]) => {
+              try {
+                const detalhe = await buscarValidacao(idValidacao);
+                return [idDocumento, detalhe];
+              } catch {
+                return null;
+              }
+            }
+          )
+        );
+
+        if (!ativo) return;
+
+        const mapa = {};
+
+        for (const entrada of entradas) {
+          if (entrada) mapa[entrada[0]] = entrada[1];
+        }
+
+        setCorrecoes(mapa);
+      } catch {
+        // Sem fila (403): o card continua sem a linha de correção.
+        if (ativo) setCorrecoes({});
+      }
+    }
+
+    if (idsEmRevisao) {
+      carregarCorrecoes();
+    }
+
+    return () => {
+      ativo = false;
+    };
+  }, [idsEmRevisao]);
 
   const filtros = [
     "Todos",
@@ -155,8 +238,21 @@ export default function Atendimento({ navigation }) {
             </View>
           ) : documentosFiltrados.length > 0 ? (
             documentosFiltrados.map((documento) => {
-              const statusInfo = statusParaInterface(
-                documento.statusDocumento
+              // normalizarDocumentos() já devolve o status resolvido
+              // (rotulo, descricao, cor, fundo). O documento normalizado
+              // não tem a chave `statusDocumento` — o valor cru fica em
+              // `statusApi`.
+              const statusInfo = documento.rotulo
+                ? documento
+                : statusParaInterface(documento.statusApi);
+
+              // Correção registrada pelo revisor, se houver.
+              const correcao = correcoes[String(documento.idDocumento)];
+
+              const temCorrecao = Boolean(
+                correcao?.resultado &&
+                  correcao.resultado !== "Pendente" &&
+                  correcao.resultado !== "Ignorada"
               );
 
               return (
@@ -179,7 +275,7 @@ export default function Atendimento({ navigation }) {
                         { color: cores.texto },
                       ]}
                     >
-                      {documento.nomeArquivo || "Documento Sem Nome"}
+                      {documento.nome || "Documento Sem Nome"}
                     </Text>
 
                     <Text
@@ -218,36 +314,82 @@ export default function Atendimento({ navigation }) {
                   </View>
 
                   <View style={styles.rodapeCard}>
-                    <Text
-                      style={[
-                        styles.data,
-                        { color: cores.textoSecundario },
-                      ]}
-                    >
-                      {formatarDataHora(documento.dataEnvio)}
-                    </Text>
-
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 5,
-                      }}
-                    >
+                    <View style={styles.rodapeEsquerda}>
                       <Text
-                        style={{
-                          color: cores.primario,
-                          fontSize: 10,
-                        }}
+                        style={[
+                          styles.data,
+                          { color: cores.textoSecundario },
+                        ]}
                       >
-                        Ver Análise
+                        {formatarDataHora(documento.dataOriginal)}
                       </Text>
 
-                      <Ionicons
-                        name="chevron-forward"
-                        size={20}
-                        color={cores.primario}
-                      />
+                      {/* Correção registrada pelo revisor. A observação
+                          aparece entre aspas porque é texto livre. */}
+                      {temCorrecao && (
+                        <Text
+                          style={[
+                            styles.correcao,
+                            { color: statusInfo.cor },
+                          ]}
+                        >
+                          {correcao.resultado}
+                          {correcao.observacoes
+                            ? `: “${correcao.observacoes}”`
+                            : ""}
+                        </Text>
+                      )}
+                    </View>
+
+                    <View style={styles.rodapeDireita}>
+                      {/* Aviso de correção pendente, acima de "Ver
+                          Análise": o documento precisa de atenção
+                          antes de ser aprovado. */}
+                      {temCorrecao && (
+                        <View
+                          style={[
+                            styles.avisoCorrecao,
+                            { borderColor: statusInfo.cor },
+                          ]}
+                        >
+                          <Ionicons
+                            name="alert"
+                            size={12}
+                            color={statusInfo.cor}
+                          />
+                          <Text
+                            style={[
+                              styles.textoAvisoCorrecao,
+                              { color: statusInfo.cor },
+                            ]}
+                          >
+                            Correção
+                          </Text>
+                        </View>
+                      )}
+
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 5,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: cores.primario,
+                            fontSize: 10,
+                          }}
+                        >
+                          Ver Análise
+                        </Text>
+
+                        <Ionicons
+                          name="chevron-forward"
+                          size={20}
+                          color={cores.primario}
+                        />
+                      </View>
                     </View>
                   </View>
                 </TouchableOpacity>

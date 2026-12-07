@@ -5,6 +5,7 @@ using LabFlowAPI.Data;
 using LabFlowAPI.Interface;
 using LabFlowAPI.Repositories;
 using LabFlowAPI.Services.Documentos;
+using LabFlowAPI.Services.Integracoes;
 using LabFlowAPI.Services.IA;
 using LabFlowAPI.Services.Processamento;
 using LabFlowAPI.Utils;
@@ -33,6 +34,7 @@ builder.Services.AddScoped<ILeitorDocumento, LeitorDocumento>();
 builder.Services.AddScoped<ServicoOcr>();
 builder.Services.AddScoped<IConferenciaExtracao, ConferenciaExtracaoService>();
 builder.Services.AddScoped<IProcessadorDocumento, ProcessadorDocumento>();
+builder.Services.AddScoped<IIntegracaoService,IntegracaoService>();
 
 var syncfusionKey = builder.Configuration["Syncfusion:LicenseKey"];
 
@@ -49,6 +51,32 @@ ResourceLimits.Memory = 512UL * 1024 * 1024;
 ResourceLimits.Width = 20000;
 ResourceLimits.Height = 20000;
 ResourceLimits.Time = 60;
+
+// Ghostscript é o que o ImageMagick usa para rasterizar PDFs (OCR de
+// documento escaneado). Ele é procurado pelo nome "gswin64c", então a
+// pasta bin da cópia local em tools/gs precisa estar no PATH do processo.
+// Isso evita depender de uma instalação na máquina de quem clona o projeto.
+var pastaGhostscript = Path.Combine(
+    builder.Environment.ContentRootPath,
+    "tools", "gs", "bin");
+
+if (Directory.Exists(pastaGhostscript))
+{
+    var pathAtual = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+
+    if (!pathAtual.Contains(pastaGhostscript, StringComparison.OrdinalIgnoreCase))
+    {
+        Environment.SetEnvironmentVariable(
+            "PATH",
+            pastaGhostscript + Path.PathSeparator + pathAtual);
+    }
+}
+else
+{
+    Console.WriteLine(
+        "AVISO: tools/gs/bin não encontrada. OCR de PDF escaneado vai falhar " +
+        "(instale o Ghostscript ou restaure a pasta tools/gs).");
+}
 
 builder.Services.AddScoped<IConversorDocumentos, ConversorDocumentos>();
 

@@ -32,6 +32,7 @@ import {
 } from "../services/consulta";
 
 import { normalizarTexto as normalizar } from "../services/apresentacao";
+import CadastroAdmin from "./CadastroAdmin";
 
 const perfisDisponiveis = [
   "Administrador",
@@ -45,6 +46,9 @@ export default function Administracao({ navigation }) {
 
   const [usuarioSelecionado, setUsuarioSelecionado] = useState(null);
   const [processando, setProcessando] = useState(false);
+  // Cadastro de novo usuário aberto como modal (o mapa de telas do MobileApp
+  // não tem a rota "cadastroAdmin", então a tela é renderizada aqui).
+  const [novoUsuarioAberto, setNovoUsuarioAberto] = useState(false);
 
   const { usuario: usuarioLogado } = useAuth();
   const { cores, modoEscuro } = useTema();
@@ -325,9 +329,31 @@ export default function Administracao({ navigation }) {
       >
         <View style={styles.sim}>
           <Header titulo="Administração" />
-          <Text style={styles.subtitulo}>
-            Gerenciamento de usuários cadastrados
-          </Text>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <Text style={styles.subtitulo}>
+              Gerenciamento de usuários cadastrados
+            </Text>
+
+            {/* Botão de cadastro no topo: no celular o rodapé fica fora da
+                área visível, então o botão precisa estar junto do título. */}
+            {ehAdministrador && (
+              <TouchableOpacity
+                style={[styles.botaoNovo, { marginTop: 0 }]}
+                activeOpacity={0.8}
+                onPress={() => setNovoUsuarioAberto(true)}
+              >
+                <Text style={styles.textoBotaoNovo}>
+                  + Novo
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
         <View style={styles.abas}>
           {["Resumo", "Perfil de Acesso"].map((aba) => (
@@ -478,16 +504,6 @@ export default function Administracao({ navigation }) {
             </Text>
           )}
         </View>
-
-        <TouchableOpacity
-          style={styles.botaoNovo}
-          activeOpacity={0.8}
-          onPress={() => navigation?.navigate?.("cadastroAdmin")}
-        >
-          <Text style={styles.textoBotaoNovo}>
-            Novo Usuário
-          </Text>
-        </TouchableOpacity>
       </ScrollView>
 
       {/* POPUP DE INFORMAÇÕES DO USUÁRIO */}
@@ -779,6 +795,26 @@ export default function Administracao({ navigation }) {
           )}
         </View>
       </Modal>
+
+      {novoUsuarioAberto && (
+        <Modal
+          visible
+          transparent
+          animationType="slide"
+          onRequestClose={() => setNovoUsuarioAberto(false)}
+        >
+          <View style={{ flex: 1, backgroundColor: cores.background }}>
+            <CadastroAdmin
+              navigation={navigation}
+              onCancelar={() => setNovoUsuarioAberto(false)}
+              onSucesso={() => {
+                setNovoUsuarioAberto(false);
+                recarregarUsuarios();
+              }}
+            />
+          </View>
+        </Modal>
+      )}
 
       <Footer />
     </View>

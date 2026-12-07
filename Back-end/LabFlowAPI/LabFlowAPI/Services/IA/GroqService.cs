@@ -67,9 +67,15 @@ namespace LabFlowAPI.Services.IA
 				temperature = 0.1
 			};
 
+			// Monta a URL completa a partir do BaseUrl. Concatenar aqui (em vez
+			// de depender do BaseAddress do HttpClient) evita a perda do último
+			// segmento do caminho quando a barra fica em falta.
+			var baseUrl = (_configuration["IA:Groq:BaseUrl"]
+				?? "https://api.groq.com/openai/v1").TrimEnd('/');
+
 			using var request = new HttpRequestMessage(
 				HttpMethod.Post,
-				"chat/completions");
+				$"{baseUrl}/chat/completions");
 
 			request.Headers.Authorization =
 				new AuthenticationHeaderValue("Bearer", apiKey);
@@ -91,17 +97,34 @@ namespace LabFlowAPI.Services.IA
 
 			using var json = JsonDocument.Parse(conteudo);
 
-			var resultado = json.RootElement
+			var itemResposta = json.RootElement
 				.GetProperty("choices")[0]
-				.GetProperty("message")
-				.GetProperty("content")
-				.GetString();
+				.GetProperty("message");
+
+			var resultado = LerTexto(itemResposta, "content");
+
+			// Modelos de raciocínio (gpt-oss) podem devolver o conteúdo em
+			// "reasoning" quando o limite de tokens corta a resposta final.
+			if (string.IsNullOrWhiteSpace(resultado))
+				resultado = LerTexto(itemResposta, "reasoning");
 
 			if (string.IsNullOrWhiteSpace(resultado))
 				throw new InvalidOperationException(
 					"A Groq retornou uma resposta vazia.");
 
 			return resultado;
+		}
+
+		// Lê um campo de texto do JSON sem estourar se ele não existir,
+		// vier nulo ou vier em outro tipo.
+		private static string? LerTexto(JsonElement elemento, string campo)
+		{
+			if (!elemento.TryGetProperty(campo, out var valor))
+				return null;
+
+			return valor.ValueKind == JsonValueKind.String
+				? valor.GetString()
+				: null;
 		}
 	}
 }

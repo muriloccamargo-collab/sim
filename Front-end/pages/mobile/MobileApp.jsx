@@ -18,6 +18,9 @@ import CadastroAdmin from "./administracao/CadastroAdmin";
 import Perfil from "./perfil/Perfil";
 import Header from "./header/Header";
 const telas = { login: Login, cadastro: Cadastro, "recuperar-senha": RecuperarSenha, Dashboard, atendimento: Atendimento, integracoes: Integracoes, Importacao, analise: Analise, validacao: Validacao, dados: Analise, administracao: Administracao, Perfil, cadastroAdmin: CadastroAdmin };
+// Aceita tanto "cadastroAdmin" quanto "CadastroAdmin" (o mapa de aliases usa a forma capitalizada).
+const telasMinusculas = Object.fromEntries(Object.entries(telas).map(([k, v]) => [k.toLowerCase(), v]));
+function resolverTela(nome) { return telas[nome] || telasMinusculas[String(nome).toLowerCase()] || Dashboard; }
 function MobileContent() {
  const { usuario, carregando } = useAuth(); const { cores } = useTema(); const [route, setRoute] = useState("login"); const [history, setHistory] = useState(["login"]); const [params, setParams] = useState({});
  const navigate = (destino, p) => { setRoute(destino); setParams(p || {}); setHistory(h => [...h, destino]); };
@@ -27,7 +30,10 @@ function MobileContent() {
  useEffect(() => { if (Platform.OS !== "web") { const sub = BackHandler.addEventListener("hardwareBackPress", () => { goBack(); return true; }); return () => sub.remove(); } }, [history]);
  const nav = useMemo(() => ({ route, params, navigate, replace, goBack }), [route, params]);
  if (carregando) return <View style={{ flex:1, justifyContent:"center", alignItems:"center", backgroundColor:cores.background }}><ActivityIndicator size="large" color={cores.primario}/></View>;
- const Screen = telas[route] || Dashboard;
- return <MobileNavigationProvider value={nav}><View style={{ flex:1, backgroundColor:cores.background }}><Screen navigation={nav} routeParams={params}/></View></MobileNavigationProvider>;
+ const Screen = resolverTela(route);
+ // A tela recebe "route" (padrão das telas que leem route.params) e
+ // "routeParams" (padrão antigo), para que os parâmetros cheguem à Análise.
+ const rotaObj = { params };
+ return <MobileNavigationProvider value={nav}><View style={{ flex:1, backgroundColor:cores.background }}><Screen navigation={nav} route={rotaObj} routeParams={params}/></View></MobileNavigationProvider>;
 }
 export default function MobileApp() { return <TemaProvider><IdiomaProvider><AuthProvider><MobileContent/></AuthProvider></IdiomaProvider></TemaProvider>; }

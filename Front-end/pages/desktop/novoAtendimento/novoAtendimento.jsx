@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import MenuGlobal from '../../../Components/MenuGlobal/MenuGlobal';
 import { usePreferences, useThemedStyles } from '../../../context/PreferencesContext';
 import { useUser } from '../../../context/UserContext';
+import { useAtendimentos } from '../../../context/AtendimentosContext';
 import { createStyles } from './novoAtendimentoStyle';
 
 const CATEGORIAS = [
@@ -146,18 +147,26 @@ export default function NovoAtendimento({
   const { colors, t } = usePreferences();
   const styles = useThemedStyles(createStyles);
   const { user } = useUser();
+  const { adicionar } = useAtendimentos();
 
   const [form, setForm] = useState(ESTADO_INICIAL);
   const [erros, setErros] = useState({});
   const [msg, setMsg] = useState(null);
+  const [erroApi, setErroApi] = useState(null);
+  const [salvando, setSalvando] = useState(false);
   const [protocolo, setProtocolo] = useState(gerarProtocolo);
 
   const problemaDocumento = form.categoria === 'documento';
 
+  function limparAvisos() {
+    if (msg) setMsg(null);
+    if (erroApi) setErroApi(null);
+  }
+
   function atualizar(campo, valor) {
     setForm((prev) => ({ ...prev, [campo]: valor }));
     setErros((prev) => ({ ...prev, [campo]: undefined }));
-    if (msg) setMsg(null);
+    limparAvisos();
   }
 
   function escolherCategoria(valor) {
@@ -167,7 +176,7 @@ export default function NovoAtendimento({
       documento: valor === 'documento' ? prev.documento : '',
     }));
     setErros((prev) => ({ ...prev, documento: undefined }));
-    if (msg) setMsg(null);
+    limparAvisos();
   }
 
   function voltar() {
@@ -179,10 +188,13 @@ export default function NovoAtendimento({
     setForm(ESTADO_INICIAL);
     setErros({});
     setMsg(null);
+    setErroApi(null);
     voltar();
   }
 
-  function registrar() {
+  async function registrar() {
+    if (salvando) return;
+
     const novosErros = {};
     if (!form.assunto.trim()) novosErros.assunto = 'novo.erroAssunto';
     if (problemaDocumento && !form.documento.trim()) novosErros.documento = 'novo.erroDocumento';
@@ -194,23 +206,34 @@ export default function NovoAtendimento({
       return;
     }
 
-    if (onSalvar) {
-      onSalvar({
-        ...form,
+    try {
+      setSalvando(true);
+      setErroApi(null);
+
+      const novo = await adicionar({
+        assunto: form.assunto.trim(),
+        categoria: form.categoria,
+        prioridade: form.prioridade,
         documento: problemaDocumento ? form.documento.trim() : '',
+        descricao: form.descricao.trim(),
         solicitante: user?.nome,
         email: user?.email,
-        protocolo,
-        status: 'aberto',
         responsavel: user?.nome,
-        criadoEm: new Date().toISOString(),
+        protocolo,
       });
-    }
 
-    setForm(ESTADO_INICIAL);
-    setErros({});
-    setProtocolo(gerarProtocolo());
-    setMsg({ chave: 'novo.ok' });
+      if (onSalvar) onSalvar(novo);
+
+      setForm(ESTADO_INICIAL);
+      setErros({});
+      setProtocolo(gerarProtocolo());
+      setMsg({ chave: 'novo.ok' });
+    } catch (e) {
+      setMsg(null);
+      setErroApi(e.message);
+    } finally {
+      setSalvando(false);
+    }
   }
 
   const corPrioridade = {
@@ -290,13 +313,24 @@ export default function NovoAtendimento({
               />
 
               <Mensagem msg={msg} />
+              {erroApi ? <Text style={styles.errorText}>{erroApi}</Text> : null}
 
               <View style={styles.buttonRow}>
-                <TouchableOpacity style={styles.secondaryButton} onPress={cancelar} activeOpacity={0.8}>
+                <TouchableOpacity
+                  style={styles.secondaryButton}
+                  onPress={cancelar}
+                  activeOpacity={0.8}
+                  disabled={salvando}
+                >
                   <Ionicons name="close-outline" size={18} color={colors.text} />
                   <Text style={styles.secondaryButtonText}>{t('novo.cancelar')}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.primaryButton} onPress={registrar} activeOpacity={0.8}>
+                <TouchableOpacity
+                  style={[styles.primaryButton, salvando && { opacity: 0.6 }]}
+                  onPress={registrar}
+                  activeOpacity={0.8}
+                  disabled={salvando}
+                >
                   <Ionicons name="checkmark-outline" size={18} color={colors.onPrimary} />
                   <Text style={styles.primaryButtonText}>{t('novo.registrar')}</Text>
                 </TouchableOpacity>

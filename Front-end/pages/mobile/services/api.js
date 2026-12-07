@@ -1,128 +1,53 @@
-
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Platform } from "react-native";
-
-// Endereço da API.
+// Cliente HTTP do mobile, ligado ao backend do LabFlow (mesma API do desktop).
 //
-// - No navegador, "localhost" funciona (a API está na mesma máquina).
-// - No celular, "localhost" aponta para o PRÓPRIO celular: precisa do IP
-//   do computador na rede Wi-Fi.
-//
-// O IP é descoberto automaticamente a partir do endereço do Metro (o mesmo
-// que o celular acabou de acessar), então na maioria dos casos não é preciso
-// configurar nada. Para fixar manualmente, defina EXPO_PUBLIC_API_URL.
-const PORTA_API = 5239;
+// O app do "sim" chamava a API com um fetch próprio e uma lista de campos
+// própria. O LabFlow usa o axios de services/api.js, com o mesmo token e o
+// mesmo formato do desktop. Aqui só repassamos a chamada; as conversões
+// ficam em services/adaptador.js.
 
-function descobrirHostDoMetro() {
-  try {
-    const Constants = require("expo-constants").default;
+import api from "../../../services/api";
+import { storage } from "../../../services/storage";
 
-    const hostUri =
-      Constants?.expoConfig?.hostUri ||
-      Constants?.expoGoConfig?.debuggerHost ||
-      Constants?.manifest2?.extra?.expoGo?.debuggerHost ||
-      Constants?.manifest?.debuggerHost;
+const CHAVE_TOKEN = "token";
 
-    if (!hostUri) {
-      return null;
-    }
-
-    const host = String(hostUri).split(":")[0];
-
-    if (!host || host === "localhost" || host === "127.0.0.1") {
-      return null;
-    }
-
-    return host;
-  } catch {
-    return null;
-  }
+export async function guardarToken(token) {
+  await storage.set(CHAVE_TOKEN, token);
 }
 
-function resolverApiUrl() {
-  const configurada = process.env.EXPO_PUBLIC_API_URL;
-
-  if (configurada) {
-    return configurada.replace(/\/$/, "");
-  }
-
-  // Web: a API está na mesma máquina que serve a página
-  if (Platform.OS === "web") {
-    return `http://localhost:${PORTA_API}`;
-  }
-
-  // Celular/emulador: usa o mesmo host do Metro
-  const hostMetro = descobrirHostDoMetro();
-
-  if (hostMetro) {
-    return `http://${hostMetro}:${PORTA_API}`;
-  }
-
-  // Último recurso: emulador Android acessa o host por 10.0.2.2
-  if (Platform.OS === "android") {
-    return `http://10.0.2.2:${PORTA_API}`;
-  }
-
-  return `http://localhost:${PORTA_API}`;
+export async function lerToken() {
+  return storage.get(CHAVE_TOKEN);
 }
 
-export { resolverApiUrl };
+export async function removerToken() {
+  await storage.remove(CHAVE_TOKEN);
+}
 
-export async function apiRequest(path, config = {}) {
+export async function apiRequest(caminho, config = {}) {
   const {
     public: rotaPublica = false,
+    method = "GET",
+    body,
+    responseType,
     headers = {},
-    ...options
   } = config;
 
-  const token = await AsyncStorage.getItem("@labflow/token");
-
-  const headersRequest = { ...headers };
-
   const ehFormData =
-    typeof FormData !== "undefined" &&
-    options.body instanceof FormData;
+    typeof FormData !== "undefined" && body instanceof FormData;
 
-  // Não definir Content-Type manualmente para FormData.
-  // O fetch precisa gerar o boundary do multipart.
-  if (options.body && !ehFormData) {
-    headersRequest["Content-Type"] = "application/json";
-  }
-
-  if (token && !rotaPublica) {
-    headersRequest.Authorization = `Bearer ${token}`;
-  }
-
-  const response = await fetch(`${resolverApiUrl()}${path}`, {
-    ...options,
-    headers: headersRequest,
+  // O axios do desktop já monta o baseURL (/api) e manda o token.
+  const resposta = await api.request({
+    url: caminho,
+    method,
+    data: body,
+    responseType,
+    headers: {
+      ...(ehFormData ? {} : { "Content-Type": "application/json" }),
+      ...(rotaPublica ? { Authorization: undefined } : {}),
+      ...headers,
+    },
   });
 
-  if (response.status === 204) {
-    return null;
-  }
-
-  const texto = await response.text();
-
-  let dados = null;
-
-  try {
-    dados = texto ? JSON.parse(texto) : null;
-  } catch {
-    dados = texto;
-  }
-
-  if (!response.ok) {
-    const mensagem =
-      typeof dados === "string"
-        ? dados
-        : dados?.erro ||
-          dados?.detail ||
-          dados?.title ||
-          "Ocorreu um erro na comunicação com o servidor.";
-
-    throw new Error(mensagem);
-  }
-
-  return dados;
+  return resposta.data;
 }
+
+export default apiRequest;

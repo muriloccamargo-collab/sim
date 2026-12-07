@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -9,6 +9,9 @@ import {
   Image,
   ActivityIndicator,
   RefreshControl,
+  Modal,
+  Alert,
+  Platform,
 } from "react-native";
 
 import {
@@ -26,6 +29,10 @@ import { useTema } from "../tema/TemaContext";
 
 import { carregarDocumentos } from "../services/consulta";
 import { useConsultaComFoco } from "../services/useConsultaComFoco";
+import {
+  decidirValidacao,
+  listarValidacoesPendentes,
+} from "../services/validacaoService";
 
 import {
   filtrarPorStatus,
@@ -70,6 +77,14 @@ export default function Validacao({ navigation }) {
 
   const [atualizando, setAtualizando] = useState(false);
 
+  // Menu de ações (os "três pontinhos" de cada documento em revisão).
+  const [menuAberto, setMenuAberto] = useState(null);
+  const [enviando, setEnviando] = useState(false);
+
+  // Observação opcional quando a retirada é por correção.
+  const [correcaoAberta, setCorrecaoAberta] = useState(false);
+  const [observacao, setObservacao] = useState("");
+
   const { cores, modoEscuro } = useTema();
 
   const corDestaque = modoEscuro
@@ -86,6 +101,57 @@ export default function Validacao({ navigation }) {
   // Consulta central: normaliza, trata erro e recarrega ao ganhar foco.
   const { dados, carregando, erro, recarregar } =
     useConsultaComFoco(() => carregarDocumentos({ tamanho: 100 }));
+
+  // A lista de documentos não traz o idValidacao (ela vem de /Documento).
+  // A fila de revisão traz, então usamos ela para saber qual validação
+  // corresponde a cada documento.
+  //
+  // Importante: aqui NÃO se usa useConsultaComFoco. Esse hook passa a
+  // consulta pelo useConsulta, que chama a função como consulta(() => ativo)
+  // e guarda o RETORNO em `dados` — ou seja, `dados` viraria uma função, não
+  // a lista. Para a fila usamos uma busca direta, que devolve o array.
+  // Se o usuário não for revisor/admin a rota responde 403 e a lista fica
+  // vazia — a tela continua funcionando.
+  const [fila, setFila] = useState([]);
+
+  useEffect(() => {
+    let ativo = true;
+
+    async function carregarFila() {
+      try {
+        const lista = await listarValidacoesPendentes();
+
+        if (ativo) {
+          setFila(Array.isArray(lista) ? lista : []);
+        }
+      } catch {
+        // Sem fila (403 para Funcionário): o menu avisa ao usuário.
+        if (ativo) setFila([]);
+      }
+    }
+
+    carregarFila();
+
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  const validacoesPorDocumento = useMemo(() => {
+    const lista = Array.isArray(fila) ? fila : [];
+    const mapa = new Map();
+
+    for (const item of lista) {
+      const idDocumento = item?.idDocumento;
+
+      // A fila vem ordenada por data de extração: a última vale.
+      if (idDocumento != null) {
+        mapa.set(String(idDocumento), item);
+      }
+    }
+
+    return mapa;
+  }, [fila]);
 
   const documentos = useMemo(
     () => normalizarDocumentos(dados?.documentos ?? []),
@@ -175,6 +241,74 @@ export default function Validacao({ navigation }) {
       idDocumento: item.idDocumento,
       nomeDocumento: item.nome,
     });
+  }
+
+  // Só documento em revisão tem a ação de retirar da fila.
+  function estaEmRevisao(item) {
+    return item?.rotulo === "Revisando";
+  }
+
+  function avisar(titulo, mensagem) {
+    if (Platform.OS === "web") {
+      // No navegador o Alert nativo só mostra o título.
+      // eslint-disable-next-line no-alert
+      window.alert(`${titulo}\n\n${mensagem}`);
+      return;
+    }
+
+    Alert.alert(titulo, mensagem);
+  }
+
+  // Envia a decisão do revisor. O documento sai do estado "Revisando".
+  async function enviarDecisao(item, resultado, textoObservacao = "") {
+    // O id da validação vem da fila de revisão, não da lista de documentos.
+    const validacao = validacoesPorDocumento.get(String(item.idDocumento));
+
+    if (!validacao?.idValidacao) {
+      setMenuAberto(null);
+      setCorrecaoAberta(false);
+      setObservacao("");
+
+      avisar(
+        "Documento fora da fila de revisão",
+        "Não há uma revisão pendente para este documento. " +
+          "Se o problema continuar, verifique se a sua conta tem perfil de Revisor ou Administrador."
+      );
+
+      return;
+    }
+
+    setEnviando(true);
+
+    try {
+      const resposta = await decidirValidacao(validacao.idValidacao, {
+        resultado,
+        observacoes: textoObservacao || null,
+      });
+
+      // Descarta o id, caso o backend devolva um idValidacao novo.
+      void resposta;
+
+      setMenuAberto(null);
+      setCorrecaoAberta(false);
+      setObservacao("");
+
+      recarregar();
+
+      avisar(
+        "Documento retirado da revisão",
+        `"${item.nome}" agora está como ${resultado}.`
+      );
+    } catch (e) {
+      avisar(
+        "Não foi possível concluir",
+        e?.response?.data?.mensagem ||
+          e?.message ||
+          "Tente novamente em instantes."
+      );
+    } finally {
+      setEnviando(false);
+    }
   }
 
   return (
@@ -404,6 +538,24 @@ export default function Validacao({ navigation }) {
                     {item.rotulo}
                   </Text>
                 </View>
+
+                {estaEmRevisao(item) ? (
+                  <TouchableOpacity
+                    style={styles.botaoMenu}
+                    activeOpacity={0.7}
+                    accessibilityLabel="Ações do documento"
+                    onPress={() => setMenuAberto(item)}
+                  >
+                    <Text
+                      style={[
+                        styles.pontosMenu,
+                        { color: cores.textoSecundario },
+                      ]}
+                    >
+                      ⋯
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
 
               <View
@@ -477,6 +629,214 @@ export default function Validacao({ navigation }) {
       </View>
 
       <Footer />
+
+      <Modal
+        visible={!!menuAberto}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuAberto(null)}
+      >
+        <TouchableOpacity
+          style={styles.fundoModal}
+          activeOpacity={1}
+          onPress={() => setMenuAberto(null)}
+        >
+          <View
+            style={[
+              styles.caixaModal,
+              {
+                backgroundColor: cores.card,
+                borderColor: cores.borda,
+              },
+            ]}
+          >
+            <Text
+              style={[styles.tituloModal, { color: cores.texto }]}
+              numberOfLines={2}
+            >
+              {menuAberto?.nome}
+            </Text>
+
+            <Text
+              style={[
+                styles.subtituloModal,
+                { color: cores.textoSecundario },
+              ]}
+            >
+              O que fazer com este documento?
+            </Text>
+
+            <TouchableOpacity
+              style={styles.acaoModal}
+              disabled={enviando}
+              onPress={() =>
+                enviarDecisao(menuAberto, "Aprovado")
+              }
+            >
+              <Text
+                style={[
+                  styles.textoAcao,
+                  { color: cores.texto },
+                ]}
+              >
+                ✅ Aprovar e sair da revisão
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.acaoModal}
+              disabled={enviando}
+              onPress={() => setCorrecaoAberta(true)}
+            >
+              <Text
+                style={[
+                  styles.textoAcao,
+                  { color: cores.texto },
+                ]}
+              >
+                ✏️ Retirar para correção
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.acaoModal}
+              disabled={enviando}
+              onPress={() => {
+                const item = menuAberto;
+                setMenuAberto(null);
+                abrirDocumento(item);
+              }}
+            >
+              <Text
+                style={[
+                  styles.textoAcao,
+                  { color: cores.texto },
+                ]}
+              >
+                🔍 Abrir documento
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.acaoModal, styles.acaoCancelar]}
+              onPress={() => setMenuAberto(null)}
+            >
+              <Text
+                style={[
+                  styles.textoAcao,
+                  { color: cores.textoSecundario },
+                ]}
+              >
+                Cancelar
+              </Text>
+            </TouchableOpacity>
+
+            {enviando ? (
+              <ActivityIndicator
+                style={{ marginTop: 10 }}
+                color={cores.primario}
+              />
+            ) : null}
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      <Modal
+        visible={correcaoAberta}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCorrecaoAberta(false)}
+      >
+        <View style={styles.fundoModal}>
+          <View
+            style={[
+              styles.caixaModal,
+              {
+                backgroundColor: cores.card,
+                borderColor: cores.borda,
+              },
+            ]}
+          >
+            <Text
+              style={[styles.tituloModal, { color: cores.texto }]}
+            >
+              Retirar para correção
+            </Text>
+
+            <Text
+              style={[
+                styles.subtituloModal,
+                { color: cores.textoSecundario },
+              ]}
+            >
+              O documento sai de "Revisando" e volta para correção.
+              A observação é opcional.
+            </Text>
+
+            <TextInput
+              style={[
+                styles.pesquisa,
+                styles.campoObservacao,
+                {
+                  backgroundColor: cores.input,
+                  borderColor: cores.borda,
+                  color: cores.texto,
+                },
+              ]}
+              placeholder="O que precisa ser corrigido?"
+              placeholderTextColor={cores.textoSecundario}
+              value={observacao}
+              multiline
+              onChangeText={setObservacao}
+            />
+
+            <TouchableOpacity
+              style={styles.acaoModal}
+              disabled={enviando}
+              onPress={() =>
+                enviarDecisao(
+                  menuAberto,
+                  "Correcao necessaria",
+                  observacao.trim()
+                )
+              }
+            >
+              <Text
+                style={[
+                  styles.textoAcao,
+                  { color: cores.texto },
+                ]}
+              >
+                Confirmar retirada
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.acaoModal, styles.acaoCancelar]}
+              onPress={() => {
+                setCorrecaoAberta(false);
+                setObservacao("");
+              }}
+            >
+              <Text
+                style={[
+                  styles.textoAcao,
+                  { color: cores.textoSecundario },
+                ]}
+              >
+                Cancelar
+              </Text>
+            </TouchableOpacity>
+
+            {enviando ? (
+              <ActivityIndicator
+                style={{ marginTop: 10 }}
+                color={cores.primario}
+              />
+            ) : null}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }

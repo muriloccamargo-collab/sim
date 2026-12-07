@@ -8,6 +8,7 @@ import {
   Image,
   ScrollView,
   Alert,
+  ActivityIndicator,
 } from "react-native";
 
 import { StatusBar } from "expo-status-bar";
@@ -28,6 +29,7 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [entrando, setEntrando] = useState(false);
 
   const { cores, modoEscuro } = useTema();
   const { entrar: autenticar } = useAuth();
@@ -39,21 +41,27 @@ export default function Login() {
   );
 
   async function entrar() {
+    if (entrando) return;
+
     if (!email.trim() || !senha) {
       Alert.alert(t("erro"), t("preencherCampos"));
       return;
     }
 
+    setEntrando(true);
+
     try {
       await autenticar(email.trim(), senha);
     } catch (erro) {
       Alert.alert(t("erro"), erro.message);
+    } finally {
+      setEntrando(false);
     }
   }
 
   const coresGradiente = modoEscuro
     ? ["#15423E", "#013535"]
-    : ["#003232", "#053734"];
+    : ["#014846", "#053734"];
 
   return (
     <LinearGradient
@@ -68,6 +76,7 @@ export default function Login() {
         <Image
           source={require("../../../assets/fundo.png")}
           style={styles.formaBanner}
+          resizeMode="cover"
         />
 
         <Image
@@ -143,24 +152,45 @@ export default function Login() {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.botaoEntrar}
+          style={[
+            styles.botaoEntrar,
+            entrando && styles.botaoEntrarCarregando,
+          ]}
           activeOpacity={0.8}
+          disabled={entrando}
           onPress={entrar}
         >
-          <Text style={styles.textoBotaoEntrar}>
-            {t("login")}
-          </Text>
+          {entrando ? (
+            <View style={styles.conteudoBotaoEntrar}>
+              <ActivityIndicator color="#FFFFFF" size="small" />
+              <Text style={styles.textoBotaoEntrar}>
+                {t("entrando")}
+              </Text>
+            </View>
+          ) : (
+            <Text style={styles.textoBotaoEntrar}>
+              {t("login")}
+            </Text>
+          )}
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.criarConta}
-          onPress={() => router.navigate("Cadastro")}
-        >
-          <Text style={styles.textoCriarConta}>
-            {t("criarConta")}
-          </Text>
-        </TouchableOpacity>
+        {/* O cadastro é feito apenas por um administrador, dentro de
+            Administração → "+ Novo". Por isso não há link de "Criar uma
+            conta" aqui: um usuário comum não pode se autocadastrar. */}
       </ScrollView>
+
+      {/* Véu de carregamento: cobre a tela enquanto a sessão é aberta,
+          evitando que o usuário toque em algo durante a autenticação. */}
+      {entrando && (
+        <View style={styles.veuCarregamento}>
+          <View style={styles.caixaCarregamento}>
+            <ActivityIndicator size="large" color={cores.primario} />
+            <Text style={styles.textoCarregamento}>
+              {t("entrando")}
+            </Text>
+          </View>
+        </View>
+      )}
     </LinearGradient>
   );
 }

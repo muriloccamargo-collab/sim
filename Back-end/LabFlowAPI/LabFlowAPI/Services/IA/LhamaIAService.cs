@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -11,10 +10,12 @@ namespace LabFlowAPI.Services.IA;
 public class LhamaIaService : ILhamaIa
 {
     private const string NomeSchema = "extracao_documento";
-    private const int LimiteTokensPadrao = 4096;
+    private const int LimiteTokensPadrao = 8192;
     private const int LimiteTokensMinimo = 1024;
     private const int LimiteTokensMaximo = 16384;
     private const int EsperaMaximaSegundos = 10;
+    private const int MaximoCamposSolicitados = 50;
+    private const int TamanhoMaximoRotulo = 100;
 
     private readonly HttpClient _http;
     private readonly IConfiguration _configuration;
@@ -31,18 +32,19 @@ public class LhamaIaService : ILhamaIa
         string textoDocumento,
         string? tipoDocumento,
         IEnumerable<ExemploFewShot> exemplos,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<string>? camposSolicitados = null)
     {
         if (string.IsNullOrWhiteSpace(textoDocumento))
             throw new ArgumentException("O texto do documento está vazio.", nameof(textoDocumento));
 
         textoDocumento = Regex.Replace(textoDocumento, @"(\s*\n){2,}", "\n").Trim();
 
-        _log.LogInformation("Texto enviado à IA: {Tamanho} caracteres.", textoDocumento.Length);
+        var pedidos = NormalizarCamposSolicitados(camposSolicitados);
 
         try
         {
-            var extracao = await ChamarProvedorAsync(textoDocumento, tipoDocumento, exemplos, cancellationToken);
+            var extracao = await ChamarProvedorAsync(textoDocumento, tipoDocumento, exemplos, pedidos, cancellationToken);
             return (extracao, "groq");
         }
         catch (Exception erro) when (erro is not OperationCanceledException)
@@ -52,10 +54,24 @@ public class LhamaIaService : ILhamaIa
         }
     }
 
+    private static IReadOnlyList<string> NormalizarCamposSolicitados(IReadOnlyList<string>? campos)
+    {
+        if (campos is null || campos.Count == 0)
+            return Array.Empty<string>();
+
+        return campos
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => Truncar(c.Trim(), TamanhoMaximoRotulo))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(MaximoCamposSolicitados)
+            .ToArray();
+    }
+
     private async Task<ExtracaoIa> ChamarProvedorAsync(
         string textoDocumento,
         string? tipoDocumento,
         IEnumerable<ExemploFewShot> exemplos,
+        IReadOnlyList<string> camposSolicitados,
         CancellationToken cancellationToken)
     {
         var baseUrl = _configuration["IA:Groq:BaseUrl"]
@@ -76,30 +92,46 @@ public class LhamaIaService : ILhamaIa
                 : LimiteTokensPadrao;
 
         var maxTokens = Math.Clamp(limiteConfigurado, LimiteTokensMinimo, LimiteTokensMaximo);
-        var listaExemplos = exemplos?.Take(1).ToArray() ?? Array.Empty<ExemploFewShot>();
+        var listaExemplos = camposSolicitados.Count > 0
+            ? Array.Empty<ExemploFewShot>()
+            : exemplos?.Take(1).ToArray() ?? Array.Empty<ExemploFewShot>();
 
         var resposta = await EnviarRequisicaoAsync(
             baseUrl,
             apiKey,
             modelo,
-            MontarMensagens(textoDocumento, tipoDocumento, listaExemplos, true),
+            MontarMensagens(textoDocumento, tipoDocumento, listaExemplos, camposSolicitados, true),
             maxTokens,
             true,
             cancellationToken);
 
-        while (RespostaExcedeuLimite(resposta.StatusCode, resposta.Conteudo) && maxTokens > LimiteTokensMinimo)
+        if (RespostaExcedeuLimite(resposta.StatusCode, resposta.Conteudo))
         {
-            maxTokens = Math.Max(LimiteTokensMinimo, maxTokens / 2);
+            _log.LogWarning("Limite da Groq excedido. Tentando novamente sem exemplos e com menos tokens de saída.");
 
-            _log.LogWarning(
-                "Limite da Groq excedido. Tentando sem exemplos e com {Tokens} tokens de saída.",
-                maxTokens);
+            maxTokens = Math.Max(LimiteTokensMinimo, maxTokens / 2);
 
             resposta = await EnviarRequisicaoAsync(
                 baseUrl,
                 apiKey,
                 modelo,
-                MontarMensagens(textoDocumento, tipoDocumento, Array.Empty<ExemploFewShot>(), true),
+                MontarMensagens(textoDocumento, tipoDocumento, Array.Empty<ExemploFewShot>(), camposSolicitados, true),
+                maxTokens,
+                true,
+                cancellationToken);
+        }
+
+        if (TerminouPorLimite(resposta.StatusCode, resposta.Conteudo) && maxTokens < LimiteTokensMaximo)
+        {
+            maxTokens = Math.Min(maxTokens * 2, LimiteTokensMaximo);
+
+            _log.LogWarning("Saída da Groq cortada por limite de tokens. Repetindo com {Tokens} tokens.", maxTokens);
+
+            resposta = await EnviarRequisicaoAsync(
+                baseUrl,
+                apiKey,
+                modelo,
+                MontarMensagens(textoDocumento, tipoDocumento, listaExemplos, camposSolicitados, true),
                 maxTokens,
                 true,
                 cancellationToken);
@@ -115,7 +147,7 @@ public class LhamaIaService : ILhamaIa
                 baseUrl,
                 apiKey,
                 modelo,
-                MontarMensagens(textoDocumento, tipoDocumento, Array.Empty<ExemploFewShot>(), false),
+                MontarMensagens(textoDocumento, tipoDocumento, Array.Empty<ExemploFewShot>(), camposSolicitados, false),
                 maxTokens,
                 false,
                 cancellationToken);
@@ -126,9 +158,7 @@ public class LhamaIaService : ILhamaIa
                 $"HTTP {(int)resposta.StatusCode} — {Truncar(resposta.Conteudo, 2000)}");
 
         var conteudo = ExtrairConteudo(resposta.Conteudo);
-        var extracaoLida = Desserializar(conteudo);
-        RegistroIntegracoes.Registrar(conteudo);
-        return extracaoLida;
+        return Desserializar(conteudo);
     }
 
     private async Task<(HttpStatusCode StatusCode, string Conteudo)> EnviarRequisicaoAsync(
@@ -236,8 +266,26 @@ public class LhamaIaService : ILhamaIa
 
         return statusCode == HttpStatusCode.BadRequest &&
                (conteudo.Contains("Request too large", StringComparison.OrdinalIgnoreCase) ||
-                conteudo.Contains("context_length_exceeded", StringComparison.OrdinalIgnoreCase) ||
-                conteudo.Contains("max_completion_tokens", StringComparison.OrdinalIgnoreCase));
+                conteudo.Contains("context_length_exceeded", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool TerminouPorLimite(HttpStatusCode statusCode, string conteudo)
+    {
+        if (statusCode != HttpStatusCode.OK)
+            return false;
+
+        try
+        {
+            using var json = JsonDocument.Parse(conteudo);
+
+            return json.RootElement.GetProperty("choices")[0]
+                       .TryGetProperty("finish_reason", out var motivo) &&
+                   motivo.GetString() == "length";
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static bool FalhouGeracaoJson(HttpStatusCode statusCode, string conteudo)
@@ -245,22 +293,17 @@ public class LhamaIaService : ILhamaIa
         if (statusCode == HttpStatusCode.BadRequest)
             return conteudo.Contains("json_validate_failed", StringComparison.OrdinalIgnoreCase);
 
-        if (statusCode != HttpStatusCode.OK)
-            return false;
-
-        using var json = JsonDocument.Parse(conteudo);
-
-        return json.RootElement.GetProperty("choices")[0].TryGetProperty("finish_reason", out var motivo) &&
-               motivo.GetString() == "length";
+        return TerminouPorLimite(statusCode, conteudo);
     }
 
     private static object[] MontarMensagens(
         string textoDocumento,
         string? tipoDocumento,
         IEnumerable<ExemploFewShot> exemplos,
+        IReadOnlyList<string> camposSolicitados,
         bool usarSchema)
     {
-        var sistema = PromptSistema(tipoDocumento);
+        var sistema = PromptSistema(tipoDocumento, camposSolicitados);
 
         if (!usarSchema)
             sistema += "\n\n" + FormatoJsonObject();
@@ -309,6 +352,7 @@ public class LhamaIaService : ILhamaIa
           "natureza_operacao": CAMPO,
           "data_emissao": CAMPO,
           "data_saida": CAMPO,
+          "vigencia": CAMPO,
           "protocolo": CAMPO,
           "emitente": PARTE,
           "contratante": PARTE,
@@ -322,6 +366,7 @@ public class LhamaIaService : ILhamaIa
           "outras_despesas": CAMPO,
           "informacoes_complementares": CAMPO,
           "itens": null ou [ITEM],
+          "campos_solicitados": null ou [SOLICITADO],
           "observacoes": string|null,
           "nome": CAMPO,
           "cpf": CAMPO,
@@ -330,6 +375,7 @@ public class LhamaIaService : ILhamaIa
         CAMPO = null ou {"valor": string|null, "trecho_origem": string|null, "confianca": number|null}
         PARTE = null ou {"nome": CAMPO, "cpf": CAMPO, "cnpj": CAMPO, "endereco": CAMPO, "telefone": CAMPO, "inscricao_estadual": CAMPO}
         ITEM = {"codigo": string|null, "descricao": string|null, "ncm": string|null, "cfop": string|null, "unidade": string|null, "quantidade": string|null, "valor_unitario": string|null, "valor_total": string|null}
+        SOLICITADO = {"rotulo": string, "valor": string|null, "trecho_origem": string|null, "confianca": number|null}
         tipo_documento e observacoes são texto simples (string ou null), nunca objeto.
         Todo CAMPO é sempre um objeto com as três chaves (valor, trecho_origem, confianca) ou null, nunca uma string solta.
         O campo "valor" é sempre texto, mesmo para números.
@@ -357,6 +403,7 @@ public class LhamaIaService : ILhamaIa
             "natureza_operacao",
             "data_emissao",
             "data_saida",
+            "vigencia",
             "protocolo",
             "emitente",
             "contratante",
@@ -370,6 +417,7 @@ public class LhamaIaService : ILhamaIa
             "outras_despesas",
             "informacoes_complementares",
             "itens",
+            "campos_solicitados",
             "observacoes",
             "nome",
             "cpf",
@@ -382,18 +430,28 @@ public class LhamaIaService : ILhamaIa
                 objeto[propriedade] = null;
         }
 
+        objeto["campos_solicitados"] = null;
+
         return objeto.ToJsonString();
     }
 
-    private static string PromptSistema(string? tipoDocumento)
+    private static string PromptSistema(string? tipoDocumento, IReadOnlyList<string> camposSolicitados)
     {
         var dica = string.IsNullOrWhiteSpace(tipoDocumento)
             ? string.Empty
             : $"\nO usuário classificou este documento como: {tipoDocumento}. Use essa informação apenas como referência, sem ignorar o conteúdo do documento.";
 
+        var pedidos = camposSolicitados.Count > 0
+            ? "\ncampos_solicitados: o usuário pediu explicitamente os dados abaixo. Gere UM item para CADA rótulo da lista, na mesma ordem, " +
+              "com \"rotulo\" idêntico ao pedido. Procure o dado em todo o texto (inclusive tabelas, rodapé e observações). " +
+              "Se o dado não existir ou não puder ser identificado com segurança, use valor = null, trecho_origem = null e confianca = null. " +
+              "Não deixe de gerar o item por não ter encontrado o dado.\n" +
+              "Rótulos: " + string.Join("; ", camposSolicitados.Select(c => $"\"{c}\""))
+            : "\ncampos_solicitados: null.";
+
         return """
         Você é a LHAMA IA, especialista em leitura e extração de documentos.
-        Leia o texto inteiro, do início ao fim (todas as páginas, cabeçalho, rodapé, tabelas e observações), e responda somente com o JSON.
+        Analise todo o texto (cabeçalho, rodapé, tabelas e observações) e responda somente com o JSON.
 
         REGRAS:
         1. Nunca invente, complete ou corrija informações. Preserve o conteúdo original em valor, mesmo com erros de OCR.
@@ -402,22 +460,19 @@ public class LhamaIaService : ILhamaIa
         4. confianca varia de 0 a 1.
         5. Não confunda pessoas ou empresas diferentes nem use informações dos exemplos.
         6. Preencha todas as propriedades, sem adicionar outras.
-        7. Nenhuma informação relevante pode ficar de fora: o que não couber em um campo específico vai para informacoes_complementares.
-        8. O documento pode não ser uma nota fiscal. Nesse caso, preencha os campos equivalentes que existirem.
-        9. O texto pode vir com rótulo e conteúdo grudados, sem espaço ou quebra de linha (exemplo: "CPF000.000.000-00"). Separe o rótulo do conteúdo antes de preencher.
-        10. Antes de responder, percorra cada seção do documento e confirme que todos os dados dela aparecem em algum campo. Razão social, nome fantasia, e-mail, finalidade e responsável, quando preenchidos e sem campo próprio, vão obrigatoriamente para informacoes_complementares.
 
         CAMPOS:
         tipo_documento: identifique pelo conteúdo (nota fiscal, contrato, recibo, comprovante, pedido, declaração, relatório etc.).
-        numero_documento: somente o número oficial do documento (Número, Nº, N.). Nunca use chave de acesso, protocolo, pedido ou código de autorização. Se não estiver legível, use null.
+        numero_documento: somente o número oficial da nota (Número, Nº, N.). Nunca use chave de acesso, protocolo, pedido ou código de autorização. Se não estiver legível, use null.
         serie: série da nota (SÉRIE).
         chave_acesso: os 44 dígitos da chave de acesso, mesmo fragmentados em grupos; copie como aparecem.
         natureza_operacao: NATUREZA DA OPERAÇÃO.
         data_emissao: somente a data de emissão. Não use recebimento, saída, vencimento ou autorização.
         data_saida: DATA DA SAÍDA / ENTRADA.
+        vigencia: vigência, validade ou prazo de duração do documento ou contrato (VIGÊNCIA, VALIDADE, PRAZO, VÁLIDO ATÉ). Se houver início e fim, copie o período completo. Não use data de emissão, saída ou vencimento de pagamento.
         protocolo: protocolo de autorização ou registro, com data e horário se houver.
         emitente: quem emitiu o documento.
-        contratante: a outra parte do documento (CONTRATANTE, CLIENTE, TOMADOR DO SERVIÇO, DOADOR, PAGADOR, COMPRADOR, ALUNO, PACIENTE). Sempre que houver um bloco de dados dessa pessoa ou empresa, preencha nome, cpf, cnpj, endereco e telefone. Não presuma que é o emitente, destinatário ou transportadora.
+        contratante: quem contratou o serviço (CONTRATANTE, CLIENTE, TOMADOR DO SERVIÇO). Não presuma que é o emitente, destinatário ou transportadora.
         destinatario: quem recebe o produto ou documento (DESTINATÁRIO / REMETENTE).
         transportadora: quem realiza o transporte (TRANSPORTADOR / VOLUMES TRANSPORTADOS).
         valor_total: Valor Total da Nota ou equivalente. Não use subtotal, frete ou impostos.
@@ -426,11 +481,11 @@ public class LhamaIaService : ILhamaIa
         valor_desconto: Desconto.
         valor_impostos: todos os tributos com rótulos e valores (ICMS, ICMS ST, IPI etc.), sem somar.
         outras_despesas: seguro e despesas acessórias, sem frete ou impostos.
-        informacoes_complementares: em valor, o texto de DADOS ADICIONAIS / INFORMAÇÕES COMPLEMENTARES e também todas as informações sem campo próprio (vencimentos, prazos, forma de pagamento, dados bancários, cláusulas, assinaturas, e-mails, resultados, medições etc.), uma por linha no formato "Rótulo: conteúdo".
-        itens: TODAS as linhas de todas as tabelas de produtos ou serviços, inclusive as que continuam em outras páginas, uma por item, sem omitir nem resumir. Colunas: CÓDIGO, DESCRIÇÃO, NCM/SH, CFOP, UN, QTD, V. UNIT, V. TOTAL. Copie literalmente; se uma coluna não existir ou estiver ilegível, use null nela.
+        informacoes_complementares: texto de DADOS ADICIONAIS / INFORMAÇÕES COMPLEMENTARES.
+        itens: TODAS as linhas da tabela DADOS DO PRODUTO / SERVIÇO, uma por item, sem omitir nenhuma. Colunas: CÓDIGO, DESCRIÇÃO, NCM/SH, CFOP, UN, QTD, V. UNIT, V. TOTAL. Copie literalmente; se uma coluna estiver ilegível, use null nela.
         observacoes: resumo curto de divergências, ilegibilidade ou possíveis erros de OCR.
         nome, cpf, cnpj: repetem os dados do emitente (compatibilidade).
-        """ + dica;
+        """ + pedidos + dica;
     }
 
     private static string ExtrairConteudo(string corpoResposta)
@@ -579,6 +634,26 @@ public class LhamaIaService : ILhamaIa
         };
     }
 
+    private static JsonObject SchemaCampoSolicitado()
+    {
+        return new JsonObject
+        {
+            ["type"] = "object",
+            ["additionalProperties"] = false,
+            ["required"] = new JsonArray("rotulo", "valor", "trecho_origem", "confianca"),
+            ["properties"] = new JsonObject
+            {
+                ["rotulo"] = new JsonObject { ["type"] = "string" },
+                ["valor"] = SchemaTexto(),
+                ["trecho_origem"] = SchemaTexto(),
+                ["confianca"] = new JsonObject
+                {
+                    ["type"] = new JsonArray("number", "null")
+                }
+            }
+        };
+    }
+
     private static JsonObject SchemaExtracao()
     {
         return new JsonObject
@@ -593,6 +668,7 @@ public class LhamaIaService : ILhamaIa
                 "natureza_operacao",
                 "data_emissao",
                 "data_saida",
+                "vigencia",
                 "protocolo",
                 "emitente",
                 "contratante",
@@ -606,6 +682,7 @@ public class LhamaIaService : ILhamaIa
                 "outras_despesas",
                 "informacoes_complementares",
                 "itens",
+                "campos_solicitados",
                 "observacoes",
                 "nome",
                 "cpf",
@@ -619,6 +696,7 @@ public class LhamaIaService : ILhamaIa
                 ["natureza_operacao"] = SchemaCampo(),
                 ["data_emissao"] = SchemaCampo(),
                 ["data_saida"] = SchemaCampo(),
+                ["vigencia"] = SchemaCampo(),
                 ["protocolo"] = SchemaCampo(),
                 ["emitente"] = SchemaParte(),
                 ["contratante"] = SchemaParte(),
@@ -636,100 +714,16 @@ public class LhamaIaService : ILhamaIa
                     ["type"] = new JsonArray("array", "null"),
                     ["items"] = SchemaItem()
                 },
+                ["campos_solicitados"] = new JsonObject
+                {
+                    ["type"] = new JsonArray("array", "null"),
+                    ["items"] = SchemaCampoSolicitado()
+                },
                 ["observacoes"] = SchemaTexto(),
                 ["nome"] = SchemaCampo(),
                 ["cpf"] = SchemaCampo(),
                 ["cnpj"] = SchemaCampo()
             }
         };
-    }
-}
-
-public record IntegracaoRegistrada(string Nome, string? Cnpj, DateTimeOffset UltimaSincronizacao);
-
-public static class RegistroIntegracoes
-{
-    private static readonly string Caminho = Path.Combine(AppContext.BaseDirectory, "integracoes-lidas.json");
-    private static readonly object Trava = new();
-
-    public static List<IntegracaoRegistrada> Listar()
-    {
-        lock (Trava)
-            return Carregar().OrderByDescending(i => i.UltimaSincronizacao).ToList();
-    }
-
-    public static void Registrar(string conteudo)
-    {
-        try
-        {
-            var inicio = conteudo.IndexOf('{');
-            var fim = conteudo.LastIndexOf('}');
-
-            if (inicio < 0 || fim <= inicio)
-                return;
-
-            var raiz = JsonNode.Parse(conteudo[inicio..(fim + 1)]) as JsonObject;
-            var emitente = raiz?["emitente"] as JsonObject;
-            var nome = LerValor(emitente?["nome"]);
-
-            if (string.IsNullOrWhiteSpace(nome))
-                return;
-
-            var cnpj = new string((LerValor(emitente?["cnpj"]) ?? "").Where(char.IsDigit).ToArray());
-
-            if (cnpj.Length != 14 || cnpj.All(d => d == '0'))
-                cnpj = "";
-
-            lock (Trava)
-            {
-                var lista = Carregar();
-                var existente = lista.FirstOrDefault(i =>
-                    (cnpj.Length > 0 && i.Cnpj == cnpj) ||
-                    ((cnpj.Length == 0 || string.IsNullOrEmpty(i.Cnpj)) && Normalizar(i.Nome) == Normalizar(nome)));
-
-                if (existente is null)
-                    lista.Add(new IntegracaoRegistrada(nome.Trim(), cnpj, DateTimeOffset.Now));
-                else
-                    lista[lista.IndexOf(existente)] = existente with
-                    {
-                        Cnpj = cnpj.Length > 0 ? cnpj : existente.Cnpj,
-                        UltimaSincronizacao = DateTimeOffset.Now
-                    };
-
-                File.WriteAllText(Caminho, JsonSerializer.Serialize(lista));
-            }
-        }
-        catch (Exception erro) when (erro is IOException or UnauthorizedAccessException or JsonException)
-        {
-        }
-    }
-
-    private static List<IntegracaoRegistrada> Carregar()
-    {
-        try
-        {
-            return File.Exists(Caminho)
-                ? JsonSerializer.Deserialize<List<IntegracaoRegistrada>>(File.ReadAllText(Caminho)) ?? new()
-                : new();
-        }
-        catch (Exception erro) when (erro is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return new();
-        }
-    }
-
-    private static string? LerValor(JsonNode? no)
-    {
-        var valor = no is JsonObject campo ? campo["valor"] : no;
-        return valor is JsonValue texto && texto.TryGetValue<string>(out var resultado) ? resultado : null;
-    }
-
-    private static string Normalizar(string nome)
-    {
-        var letras = nome.Normalize(System.Text.NormalizationForm.FormD)
-            .Where(char.IsLetterOrDigit)
-            .ToArray();
-
-        return new string(letras).ToLowerInvariant();
     }
 }

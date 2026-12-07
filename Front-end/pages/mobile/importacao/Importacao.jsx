@@ -7,10 +7,12 @@ import {
   ScrollView,
   Alert,
   Image,
+  Platform,
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
 
 import Header from "../header/Header";
 import { styles } from "./ImportacaoStyles";
@@ -123,6 +125,107 @@ export default function Importacao({ navigation }) {
       Alert.alert(
         "Erro",
         "Não foi possível selecionar os documentos."
+      );
+    }
+  }
+
+  // No navegador a câmera é aberta pelo próprio input de arquivo
+  // (capture), porque o ImagePicker não abre câmera na web.
+  function tirarFotoNaWeb() {
+    if (typeof document === "undefined") return;
+
+    const entrada = document.createElement("input");
+    entrada.type = "file";
+    entrada.accept = "image/*";
+    entrada.setAttribute("capture", "environment");
+
+    entrada.onchange = () => {
+      const arquivo = entrada.files?.[0];
+      if (!arquivo) return;
+
+      const extensao = (arquivo.name.split(".").pop() || "jpg")
+        .toLowerCase();
+
+      const novoDocumento = {
+        id: `${arquivo.name}-${Date.now()}`,
+        nome: arquivo.name || `foto-${Date.now()}.jpg`,
+        tipo: extensao.toUpperCase(),
+        tamanho: formatarTamanhoArquivo(arquivo.size),
+        uri: URL.createObjectURL(arquivo),
+        arquivo: {
+          uri: URL.createObjectURL(arquivo),
+          name: arquivo.name || `foto-${Date.now()}.jpg`,
+          mimeType: arquivo.type || "image/jpeg",
+          size: arquivo.size,
+          file: arquivo,
+        },
+        status: "Selecionado",
+        idDocumento: null,
+      };
+
+      setDocumentos((atuais) => [...atuais, novoDocumento]);
+    };
+
+    entrada.click();
+  }
+
+  // Tirar foto de um documento com a câmera.
+  async function tirarFoto() {
+    if (processando) return;
+
+    if (Platform.OS === "web") {
+      tirarFotoNaWeb();
+      return;
+    }
+
+    try {
+      const permissao =
+        await ImagePicker.requestCameraPermissionsAsync();
+
+      if (!permissao.granted) {
+        Alert.alert(
+          "Permissão necessária",
+          "Permita o acesso à câmera para fotografar o documento."
+        );
+        return;
+      }
+
+      const resultado = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        allowsEditing: false,
+        quality: 0.8,
+      });
+
+      if (resultado.canceled || !resultado.assets?.length) {
+        return;
+      }
+
+      const imagem = resultado.assets[0];
+
+      const nomeFoto =
+        imagem.fileName || `foto-${Date.now()}.jpg`;
+
+      const novoDocumento = {
+        id: `${imagem.uri}-${Date.now()}`,
+        nome: nomeFoto,
+        tipo: imagem.mimeType === "image/png" ? "PNG" : "JPG",
+        tamanho: formatarTamanhoArquivo(imagem.fileSize),
+        uri: imagem.uri,
+        arquivo: {
+          uri: imagem.uri,
+          name: nomeFoto,
+          mimeType: imagem.mimeType || "image/jpeg",
+          size: imagem.fileSize,
+        },
+        status: "Selecionado",
+        idDocumento: null,
+      };
+
+      setDocumentos((atuais) => [...atuais, novoDocumento]);
+    } catch (erro) {
+      Alert.alert(
+        "Erro",
+        "Não foi possível abrir a câmera."
       );
     }
   }
@@ -373,6 +476,30 @@ export default function Importacao({ navigation }) {
 
             <Text style={styles.textoBotaoSelecionar}>
               Selecionar Arquivos
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.botaoSelecionar,
+              {
+                backgroundColor:
+                  cores.primario || "#287F7D",
+                marginTop: 10,
+              },
+            ]}
+            onPress={tirarFoto}
+            activeOpacity={0.8}
+            disabled={processando}
+          >
+            <Ionicons
+              name="camera-outline"
+              size={21}
+              color="#FFFFFF"
+            />
+
+            <Text style={styles.textoBotaoSelecionar}>
+              Tirar Foto
             </Text>
           </TouchableOpacity>
         </View>

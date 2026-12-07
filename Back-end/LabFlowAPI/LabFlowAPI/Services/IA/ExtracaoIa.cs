@@ -25,6 +25,9 @@ public sealed class ExtracaoIa
     [JsonPropertyName("data_saida")]
     public CampoExtraido? DataSaida { get; set; }
 
+    [JsonPropertyName("vigencia")]
+    public CampoExtraido? Vigencia { get; set; }
+
     [JsonPropertyName("protocolo")]
     public CampoExtraido? Protocolo { get; set; }
 
@@ -64,6 +67,9 @@ public sealed class ExtracaoIa
     [JsonPropertyName("itens")]
     public List<ItemDocumento>? Itens { get; set; }
 
+    [JsonPropertyName("campos_solicitados")]
+    public List<CampoSolicitado>? CamposSolicitados { get; set; }
+
     [JsonPropertyName("observacoes")]
     public string? Observacoes { get; set; }
 
@@ -100,6 +106,21 @@ public sealed class ParteDocumento
 
 public sealed class CampoExtraido
 {
+    [JsonPropertyName("valor")]
+    public string? Valor { get; set; }
+
+    [JsonPropertyName("trecho_origem")]
+    public string? TrechoOrigem { get; set; }
+
+    [JsonPropertyName("confianca")]
+    public double? Confianca { get; set; }
+}
+
+public sealed class CampoSolicitado
+{
+    [JsonPropertyName("rotulo")]
+    public string? Rotulo { get; set; }
+
     [JsonPropertyName("valor")]
     public string? Valor { get; set; }
 

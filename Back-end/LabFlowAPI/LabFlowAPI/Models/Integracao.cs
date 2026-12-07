@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+﻿
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Microsoft.EntityFrameworkCore;
@@ -17,12 +16,12 @@ public partial class Integracao
     [Column("Sistema_Destino")]
     [StringLength(100)]
     [Unicode(false)]
-    public string SistemaDestino { get; set; } = null!;
+    public string SistemaDestino { get; set; } = "LabFlow";
 
     [Column("Status_Arquivo")]
     [StringLength(30)]
     [Unicode(false)]
-    public string StatusDocumento { get; set; } = null!;
+    public string StatusDocumento { get; set; } = "Pendente";
 
     [Column("Mensagem_Retorno")]
     [Unicode(false)]
@@ -31,7 +30,20 @@ public partial class Integracao
     [Column("Data_Envio")]
     public DateTime? DataEnvio { get; set; }
 
-    [ForeignKey("IdExtracao")]
-    [InverseProperty("Integracaos")]
+    [StringLength(250)]
+    public string? NomeEmpresa { get; set; }
+
+    [StringLength(18)]
+    [Unicode(false)]
+    public string? Cnpj { get; set; }
+
+    [StringLength(300)]
+    public string? ChaveEmpresa { get; set; }
+
+    [Column(TypeName = "varbinary(max)")]
+    public byte[]? Logo { get; set; }
+
+    [ForeignKey(nameof(IdExtracao))]
+    [InverseProperty(nameof(Extracao.Integracaos))]
     public virtual Extracao IdExtracaoNavigation { get; set; } = null!;
 }

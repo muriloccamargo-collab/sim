@@ -17,6 +17,10 @@ export const criarLoginStyles = (cores, modoEscuro) =>
 
     formaBanner: {
       position: "absolute",
+      top: 0,
+      left: 0,
+      width: "100%",
+      height: "100%",
     },
 
     logo: {
@@ -41,6 +45,7 @@ export const criarLoginStyles = (cores, modoEscuro) =>
       borderTopLeftRadius: 28,
       borderTopRightRadius: 28,
       marginHorizontal: 2,
+      overflow: "hidden",
     },
 
     conteudoCartao: {
@@ -124,6 +129,42 @@ export const criarLoginStyles = (cores, modoEscuro) =>
     textoBotaoEntrar: {
       color: "#FFFFFF",
       fontSize: 16,
+    },
+
+    botaoEntrarCarregando: {
+      opacity: 0.85,
+    },
+
+    conteudoBotaoEntrar: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+    },
+
+    // Véu que cobre a tela durante o login.
+    veuCarregamento: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: "rgba(0, 0, 0, 0.55)",
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 10,
+    },
+
+    caixaCarregamento: {
+      backgroundColor: cores.card,
+      borderRadius: 14,
+      paddingVertical: 26,
+      paddingHorizontal: 34,
+      alignItems: "center",
+      gap: 14,
+      borderWidth: 1,
+      borderColor: cores.borda,
+    },
+
+    textoCarregamento: {
+      color: cores.texto,
+      fontSize: 14,
     },
 
     divisor: {

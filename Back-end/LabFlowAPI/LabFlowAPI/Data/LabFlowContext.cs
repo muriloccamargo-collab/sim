@@ -16,11 +16,14 @@ public partial class LabFlowContext : DbContext
     {
     }
 
+    public virtual DbSet<Atendimento> Atendimentos { get; set; }
+
+    public virtual DbSet<AtendimentoHistorico> AtendimentoHistoricos { get; set; }
+
     public virtual DbSet<Documento> Documentos { get; set; }
 
     public virtual DbSet<Extracao> Extracaos { get; set; }
 
-    /// <summary>Histórico de atividades (tabela Historico).</summary>
     public virtual DbSet<Historico> HistoricoAtividades { get; set; }
 
     public virtual DbSet<Integracao> Integracaos { get; set; }
@@ -31,14 +34,11 @@ public partial class LabFlowContext : DbContext
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
-        // A connection string vem do appsettings.json (ConnectionStrings:LabFlow) ou da
-        // variável de ambiente ConnectionStrings__LabFlow. Quando o Program.cs já registra
-        // o contexto via AddDbContext, nada aqui é executado.
         if (!optionsBuilder.IsConfigured)
         {
             var connectionString =
                 Environment.GetEnvironmentVariable("ConnectionStrings__LabFlow")
-                ?? "Server=localhost\\SQLEXPRESS;Database=LabFlowDB;Trusted_Connection=True;TrustServerCertificate=True";
+                ?? "Server=(localdb)\\MSSQLLocalDB;Database=LabFlowDB;Trusted_Connection=True;TrustServerCertificate=True";
 
             optionsBuilder.UseSqlServer(connectionString);
         }
@@ -46,6 +46,38 @@ public partial class LabFlowContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Atendimento>(entity =>
+        {
+            entity.HasKey(e => e.IdAtendimento);
+
+            entity.Property(e => e.Protocolo).IsRequired().HasMaxLength(30);
+            entity.Property(e => e.Assunto).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.Categoria).IsRequired().HasMaxLength(20);
+            entity.Property(e => e.Tipo).IsRequired().HasMaxLength(30);
+            entity.Property(e => e.Prioridade).IsRequired().HasMaxLength(10);
+            entity.Property(e => e.Documento).HasMaxLength(255);
+            entity.Property(e => e.Descricao).IsRequired().HasMaxLength(4000);
+            entity.Property(e => e.Solicitante).IsRequired().HasMaxLength(150);
+            entity.Property(e => e.Email).HasMaxLength(150);
+            entity.Property(e => e.Responsavel).HasMaxLength(150);
+            entity.Property(e => e.Status).IsRequired().HasMaxLength(20);
+
+            entity.HasIndex(e => e.Protocolo).IsUnique();
+            entity.HasIndex(e => e.CriadoEm);
+        });
+
+        modelBuilder.Entity<AtendimentoHistorico>(entity =>
+        {
+            entity.HasKey(e => e.IdAtendimentoHistorico);
+
+            entity.Property(e => e.Chave).IsRequired().HasMaxLength(60);
+
+            entity.HasOne(d => d.IdAtendimentoNavigation).WithMany(p => p.AtendimentoHistoricos)
+                .HasForeignKey(d => d.IdAtendimento)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("AtendimentoHistorico_Atendimento");
+        });
+
         modelBuilder.Entity<Documento>(entity =>
         {
             entity.HasKey(e => e.IdDocumento).HasName("PK__Document__E520734716E9D2E1");
@@ -83,16 +115,18 @@ public partial class LabFlowContext : DbContext
             entity.HasOne(d => d.IdUsuarioNavigation).WithMany(p => p.Historicos).HasConstraintName("Historico_Usuario");
         });
 
-        modelBuilder.Entity<Integracao>(entity =>
-        {
-            entity.HasKey(e => e.IdIntegracao).HasName("PK__Integrac__E2B86378BAE6C253");
+        
+modelBuilder.Entity<Integracao>(entity =>
+{
+    entity.HasKey(e=>e.IdIntegracao).HasName("PK__Integrac__E2B86378BAE6C253");
+    entity.Property(e=>e.StatusDocumento).HasDefaultValue("Pendente");
+    entity.Property(e=>e.SistemaDestino).HasDefaultValue("LabFlow");
+    entity.HasIndex(e=>e.ChaveEmpresa).IsUnique().HasFilter("[ChaveEmpresa] IS NOT NULL");
+    entity.HasOne(d=>d.IdExtracaoNavigation).WithMany(p=>p.Integracaos)
+        .OnDelete(DeleteBehavior.ClientSetNull)
+        .HasConstraintName("Integracao_Extracao");
+});
 
-            entity.Property(e => e.StatusDocumento).HasDefaultValue("Pendente");
-
-            entity.HasOne(d => d.IdExtracaoNavigation).WithMany(p => p.Integracaos)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("Integracao_Extracao");
-        });
 
         modelBuilder.Entity<Usuario>(entity =>
         {

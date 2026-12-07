@@ -109,7 +109,11 @@ export default function Administracao({
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return usuarios.filter((u) => {
-      if (filters.status.length && !filters.status.includes(u.ativo ? 'Ativo' : 'Inativo')) return false;
+      if (filters.status.length) {
+        if (!filters.status.includes(u.ativo ? 'Ativo' : 'Inativo')) return false;
+      } else if (!u.ativo) {
+        return false;
+      }
       if (filters.perfis.length && !filters.perfis.includes(u.perfil)) return false;
       if (!term) return true;
       return (

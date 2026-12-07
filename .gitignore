@@ -5,3 +5,5 @@
 # Arquivos gerados pelo .NET
 **/bin/
 **/obj/
+# Backups locais
+*.bak-labflow

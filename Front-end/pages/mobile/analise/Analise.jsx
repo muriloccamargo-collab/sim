@@ -15,7 +15,7 @@ import {
 } from "react-native";
 
 import { Ionicons,  } from "@expo/vector-icons";
-import MaterialCommunityIcons from "@react-native-vector-icons/material-design-icons";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import Svg, { Circle } from "react-native-svg";
 
 import { criarAnaliseStyles } from "./AnaliseStyles";
@@ -222,6 +222,14 @@ export default function Analise({ route, navigation }) {
   const dadosFonte = editandoDados
     ? dadosEmEdicao
     : dadosJson;
+
+  // Explicação da própria IA quando ela não conseguiu extrair nada.
+  // O JSON vem com todos os campos nulos e a razão em "observacoes".
+  const motivoSemDados =
+    typeof dadosJson?.observacoes === "string" &&
+    dadosJson.observacoes.trim()
+      ? dadosJson.observacoes.trim()
+      : null;
 
   // Transformar dados em campos
   const dadosExtraidos = useMemo(() => {
@@ -886,9 +894,43 @@ export default function Analise({ route, navigation }) {
                     </View>
                   ))
               ) : (
-                <Text style={styles.valorCampo}>
-                  Nenhum dado foi extraído até o momento.
-                </Text>
+                <View>
+                  {/* Aviso: a leitura funcionou, mas não havia o que
+                      extrair. O motivo vem da própria IA. */}
+                  <View
+                    style={[
+                      styles.avisoSemDados,
+                      { borderColor: corAlerta },
+                    ]}
+                  >
+                    <Ionicons
+                      name="alert-circle-outline"
+                      size={16}
+                      color={corAlerta}
+                    />
+
+                    <Text
+                      style={[
+                        styles.textoAvisoSemDados,
+                        { color: cores.texto },
+                      ]}
+                    >
+                      {motivoSemDados ||
+                        "Nenhum dado foi extraído até o momento."}
+                    </Text>
+                  </View>
+
+                  <Text
+                    style={[
+                      styles.dicaAvisoSemDados,
+                      { color: cores.textoSecundario },
+                    ]}
+                  >
+                    O documento foi lido, mas o texto encontrado não
+                    tinha dados suficientes. Verifique se o arquivo não
+                    é uma digitalização sem texto selecionável.
+                  </Text>
+                </View>
               )}
             </View>
 

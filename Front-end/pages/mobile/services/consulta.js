@@ -9,8 +9,10 @@
 // A cara mobile continua nas telas: nada aqui mexe em layout, estilo ou
 // navegação.
 
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
+
+import { lerToken } from "./usuarioService";
+import { extrairLista } from "./adaptador";
 
 import {
   listarDocumentos,
@@ -31,22 +33,8 @@ import { listarValidacoesPendentes } from "./validacaoService";
 // ---------------------------------------------------------------
 
 // A API às vezes devolve a lista embrulhada (paginada). Aceita todas as
-// formas já tratadas nas telas, em um lugar só.
-export function extrairLista(resposta) {
-  if (Array.isArray(resposta)) return resposta;
-
-  if (!resposta || typeof resposta !== "object") return [];
-
-  return (
-    resposta.documentos ||
-    resposta.dados ||
-    resposta.items ||
-    resposta.itens ||
-    resposta.result ||
-    resposta.$values ||
-    []
-  );
-}
+// formas já tratadas nas telas, em um lugar só (ver services/adaptador.js).
+export { extrairLista };
 
 export function extrairDocumentos(resposta) {
   return extrairLista(resposta);
@@ -98,7 +86,7 @@ export async function carregarDocumentos({
 
   if (resposta === null) return null;
 
-  return { documentos: extrairDocumentos(resposta) };
+  return { documentos: resposta };
 }
 
 // Fila de revisão: exclusiva de Revisor/Administrador, então a falha é
@@ -109,7 +97,7 @@ export async function carregarFilaRevisao(ativo) {
 
     if (ativo && !ativo()) return null;
 
-    return { pendentes: extrairLista(fila) };
+    return { pendentes: fila };
   } catch {
     return { pendentes: [] };
   }
@@ -144,7 +132,7 @@ export async function carregarUsuarios(ativo) {
 
   if (resposta === null) return null;
 
-  return { usuarios: extrairUsuarios(resposta) };
+  return { usuarios: resposta };
 }
 
 // Perfil do usuário conectado, já sem os dois formatos de chave.
@@ -186,9 +174,7 @@ export async function carregarAnaliseDocumento(idDocumento, ativo) {
   let extracoes = [];
 
   try {
-    extracoes = extrairLista(
-      await buscarExtracoes(idDocumento)
-    );
+    extracoes = await buscarExtracoes(idDocumento);
   } catch {
     extracoes = [];
   }
@@ -196,9 +182,7 @@ export async function carregarAnaliseDocumento(idDocumento, ativo) {
   let historico = [];
 
   try {
-    historico = extrairLista(
-      await buscarHistorico(idDocumento)
-    );
+    historico = await buscarHistorico(idDocumento);
   } catch {
     historico = [];
   }
@@ -277,7 +261,7 @@ export function useConsulta(consulta, dependencias = []) {
 
 // Leitura da sessão (usada onde a tela só precisa saber se há token).
 export async function temSessaoAtiva() {
-  const token = await AsyncStorage.getItem("@labflow/token");
+  const token = await lerToken();
 
   return Boolean(token);
 }

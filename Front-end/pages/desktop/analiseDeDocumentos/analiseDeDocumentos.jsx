@@ -8,17 +8,18 @@ import {
   Image,
   Modal,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
-import Svg, { Circle, SvgXml } from 'react-native-svg';
+import Svg, { Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 
 import { usePreferences, useThemedStyles } from '../../../context/PreferencesContext';
 import MenuGlobal from '../../../Components/MenuGlobal/MenuGlobal';
 import { createStyles } from './analiseDeDocumentosStyle';
+import useArquivoDocumento from '../centralDeValidacao/useArquivoDocumento';
 import {
   PAGE_RATIO,
   buildChecks,
-  buildDocumentSvg,
   downloadDocumentImage,
   getNumero,
   getStatusView,
@@ -109,20 +110,127 @@ function ProgressRing({ value, size = 130, stroke = 14 }) {
         />
       </Svg>
       <View style={styles.progressCenter} pointerEvents="none">
-        <Text style={styles.progressValue}>{pct}%</Text>
+        <Text style={styles.progressValue}>{Math.round(pct)}%</Text>
       </View>
     </View>
   );
 }
 
-export function DocumentViewer({ doc, source, zoom, baseWidth, frameStyle }) {
+function useProgressoFluido(alvo, ativo, doZero) {
+  const [valor, setValor] = useState(() => (doZero || ativo ? 0 : alvo));
+  const atual = useRef(valor);
+  const ativoAnterior = useRef(ativo);
+
+  useEffect(() => {
+    let quadro;
+    let anterior = null;
+
+    if (ativo && !ativoAnterior.current) {
+      atual.current = 0;
+      setValor(0);
+    }
+    ativoAnterior.current = ativo;
+
+    const passo = (agora) => {
+      const dt = anterior === null ? 0 : Math.min(0.1, (agora - anterior) / 1000);
+      anterior = agora;
+      let v = atual.current;
+
+      if (v < alvo) v = Math.min(alvo, v + Math.min(1, 60 * dt));
+      else if (ativo && v < 95) v = Math.min(95, v + Math.min(1, 8 * dt));
+      else if (!ativo) v = Math.max(alvo, v - Math.min(1, 60 * dt));
+
+      atual.current = v;
+      setValor(v);
+
+      if (ativo || v !== alvo) quadro = requestAnimationFrame(passo);
+    };
+
+    quadro = requestAnimationFrame(passo);
+    return () => cancelAnimationFrame(quadro);
+  }, [alvo, ativo]);
+
+  return valor;
+}
+
+function ehLimite(erro) {
+  return /429|rate.?limit/i.test(String(erro || ''));
+}
+
+function segundosDeEspera(erro) {
+  if (!ehLimite(erro)) return null;
+  const espera = /try again in (?:(\d+)m)?([\d.]+)s/i.exec(String(erro));
+  return espera ? Math.ceil(Number(espera[1] || 0) * 60 + Number(espera[2])) : null;
+}
+
+function useContagem(erro) {
+  const [restante, setRestante] = useState(() => segundosDeEspera(erro));
+
+  useEffect(() => {
+    const total = segundosDeEspera(erro);
+    setRestante(total);
+    if (total === null) return undefined;
+
+    const fim = Date.now() + total * 1000;
+    const relogio = setInterval(() => {
+      const falta = Math.max(0, Math.ceil((fim - Date.now()) / 1000));
+      setRestante(falta);
+      if (falta === 0) clearInterval(relogio);
+    }, 250);
+
+    return () => clearInterval(relogio);
+  }, [erro]);
+
+  return restante;
+}
+
+function resumirErro(erro, restante) {
+  if (!erro) return null;
+  const texto = String(erro);
+
+  if (ehLimite(texto)) {
+    if (restante === null) return 'Limite da IA atingido. Tente novamente em instantes.';
+    if (restante === 0) return 'Limite renovado. Você já pode tentar novamente.';
+    return `Limite da IA atingido. Tente novamente em ${restante} s.`;
+  }
+
+  if (/groq|HTTP \d{3}/i.test(texto) || texto.length > 120) {
+    return 'Não foi possível analisar o documento. Tente novamente.';
+  }
+
+  return texto;
+}
+
+function PainelProgresso({ progresso, ativo, etapa, erro, doZero }) {
+  const styles = useThemedStyles(createStyles);
+  const valor = useProgressoFluido(Number(progresso) || 0, ativo, doZero);
+  const restante = useContagem(erro);
+
+  return (
+    <View style={styles.panel}>
+      <View style={styles.progressRow}>
+        <ProgressRing value={valor} />
+        <View style={styles.progressInfo}>
+          <Text style={styles.progressTitle}>Progresso da Análise</Text>
+          <View style={styles.barTrack}>
+            <View style={[styles.barFill, { width: `${valor}%` }]} />
+          </View>
+          <Text style={styles.progressHint}>{etapa}</Text>
+          {erro ? <Text style={styles.progressHint}>{resumirErro(erro, restante)}</Text> : null}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+export function DocumentViewer({ source, uri, tipo, erro, zoom, baseWidth, frameStyle }) {
+  const { colors } = usePreferences();
   const styles = useThemedStyles(createStyles);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const webRef = useRef(null);
 
   const pageW = Math.round((baseWidth * zoom) / 100);
   const pageH = Math.round(pageW * PAGE_RATIO);
-  const xml = useMemo(() => (source ? null : buildDocumentSvg(doc)), [doc, source]);
   const innerW = Math.max(pageW + 24, frame.width - 2);
   const innerH = Math.max(pageH + 24, frame.height - 2);
 
@@ -169,15 +277,32 @@ export function DocumentViewer({ doc, source, zoom, baseWidth, frameStyle }) {
     };
   }, []);
 
-  const page = (
-    <View style={styles.pageShadow}>
-      {source ? (
+  if (Platform.OS === 'web' && tipo === 'pdf' && uri) {
+    return (
+      <View style={frameStyle}>
+        {React.createElement('iframe', {
+          key: zoom,
+          src: `${uri}#zoom=${zoom}`,
+          title: 'Documento',
+          style: { width: '100%', height: '100%', border: 0 },
+        })}
+      </View>
+    );
+  }
+
+  let page;
+
+  if (tipo === 'carregando') {
+    page = <ActivityIndicator size="large" color={colors.cta} />;
+  } else if (source) {
+    page = (
+      <View style={styles.pageShadow}>
         <Image source={source} resizeMode="contain" style={{ width: pageW, height: pageH }} />
-      ) : (
-        <SvgXml xml={xml} width={pageW} height={pageH} />
-      )}
-    </View>
-  );
+      </View>
+    );
+  } else {
+    page = <Text style={styles.progressHint}>{erro || 'Não foi possível exibir este documento.'}</Text>;
+  }
 
   return (
     <View style={frameStyle} onLayout={(e) => setFrame(e.nativeEvent.layout)}>
@@ -268,6 +393,7 @@ export default function AnaliseDeDocumentos({
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState(() => initialValues(base));
   const [notice, setNotice] = useState(null);
+  const [rodada, setRodada] = useState(0);
   const noticeTimer = useRef(null);
 
   useEffect(() => () => clearTimeout(noticeTimer.current), []);
@@ -276,8 +402,10 @@ export default function AnaliseDeDocumentos({
     if (!editing) setValues(initialValues(base));
   }, [base, editing]);
 
-  const previewDoc = useMemo(() => ({ ...base, ...values }), [base, values]);
-  const source = previewSource || base.imagem || null;
+  const arquivo = useArquivoDocumento(doc?.id, doc?.formato);
+  const reserva = previewSource || base.imagem || null;
+  const source = arquivo.source || (arquivo.uri ? null : reserva);
+  const tipoArquivo = source ? 'imagem' : arquivo.tipo;
 
   const processando = analise?.status === 'processando';
   const falhou = analise?.status === 'erro' || (!processando && base.status === 'Erro');
@@ -294,7 +422,9 @@ export default function AnaliseDeDocumentos({
   const stage = usaAnalise ? analise.etapa : baseView.stage;
 
   const tone = buildTones(colors)[view.tone];
-  const checks = doc ? buildChecks(doc) : SAMPLE_CHECKS;
+  const concluido = base.status === 'Conclusão' && !processando && !falhou;
+  const confianca = concluido ? 100 : base.confianca;
+  const checks = doc ? buildChecks({ ...doc, confianca }) : SAMPLE_CHECKS;
 
   function handleNavigate(key) {
     if (onNavigate) onNavigate(key);
@@ -326,6 +456,7 @@ export default function AnaliseDeDocumentos({
     if (processando) return;
     if (falhou && onReanalisar) {
       setEditing(false);
+      setRodada((n) => n + 1);
       onReanalisar(base);
       return;
     }
@@ -334,13 +465,21 @@ export default function AnaliseDeDocumentos({
 
   function handleReprocess() {
     if (processando) return;
-    if (onReprocess) onReprocess(base);
+    if (onReprocess) {
+      setRodada((n) => n + 1);
+      onReprocess(base);
+    }
   }
 
   async function handleDownload() {
-    const result = await downloadDocumentImage(previewDoc, source);
+    const origem = arquivo.uri ? { uri: arquivo.uri } : source;
+    if (!origem) {
+      showNotice('error', 'O arquivo do documento não está disponível.');
+      return;
+    }
+    const result = await downloadDocumentImage({ ...base, ...values }, origem);
     if (result.ok) {
-      showNotice('success', 'Imagem do documento baixada.');
+      showNotice('success', 'Documento baixado.');
     } else if (result.reason === 'native') {
       showNotice('error', 'O download da imagem está disponível apenas na versão web.');
     } else {
@@ -416,8 +555,10 @@ export default function AnaliseDeDocumentos({
               </View>
 
               <DocumentViewer
-                doc={previewDoc}
                 source={source}
+                uri={arquivo.uri}
+                tipo={tipoArquivo}
+                erro={arquivo.erro}
                 zoom={zoom}
                 baseWidth={260}
                 frameStyle={styles.previewFrame}
@@ -449,21 +590,14 @@ export default function AnaliseDeDocumentos({
           </View>
 
           <View style={styles.rightCol}>
-            <View style={styles.panel}>
-              <View style={styles.progressRow}>
-                <ProgressRing value={progress} />
-                <View style={styles.progressInfo}>
-                  <Text style={styles.progressTitle}>Progresso da Análise</Text>
-                  <View style={styles.barTrack}>
-                    <View style={[styles.barFill, { width: `${progress}%` }]} />
-                  </View>
-                  <Text style={styles.progressHint}>{stage}</Text>
-                  {analise?.status === 'erro' && analise.erro ? (
-                    <Text style={styles.progressHint}>{analise.erro}</Text>
-                  ) : null}
-                </View>
-              </View>
-            </View>
+            <PainelProgresso
+              key={`${base.id}-${rodada}`}
+              doZero={rodada > 0}
+              progresso={progress}
+              ativo={processando}
+              etapa={stage}
+              erro={analise?.status === 'erro' ? analise.erro : null}
+            />
 
             <View style={styles.panel}>
               <SectionHeader icon="server-outline" title="Resumo da extração" />
@@ -491,7 +625,7 @@ export default function AnaliseDeDocumentos({
                 <View style={[styles.tableRow, styles.tableRowLast]}>
                   <Text style={styles.tableLabel}>Confiança da leitura</Text>
                   <View style={styles.tableValue}>
-                    <Text style={styles.tableValueText}>{base.confianca}%</Text>
+                    <Text style={styles.tableValueText}>{confianca}%</Text>
                   </View>
                 </View>
               </View>
@@ -541,8 +675,10 @@ export default function AnaliseDeDocumentos({
             </View>
             <View style={styles.fullBody}>
               <DocumentViewer
-                doc={previewDoc}
                 source={source}
+                uri={arquivo.uri}
+                tipo={tipoArquivo}
+                erro={arquivo.erro}
                 zoom={zoom}
                 baseWidth={520}
                 frameStyle={styles.fullFrame}

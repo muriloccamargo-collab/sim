@@ -198,6 +198,72 @@ const styles = StyleSheet.create({
     fontFamily: "Poppins_500Medium",
     fontSize: 12,
   },
+
+  // --- Menu de ações (três pontinhos) ---
+
+  botaoMenu: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  pontosMenu: {
+    fontSize: 18,
+    lineHeight: 20,
+    fontFamily: "Poppins_700Bold",
+  },
+
+  fundoModal: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+  },
+
+  caixaModal: {
+    width: "100%",
+    maxWidth: 420,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 18,
+  },
+
+  tituloModal: {
+    fontFamily: "Poppins_600SemiBold",
+    fontSize: 14,
+    marginBottom: 4,
+  },
+
+  subtituloModal: {
+    fontFamily: "Poppins_400Regular",
+    fontSize: 11,
+    marginBottom: 14,
+    lineHeight: 16,
+  },
+
+  acaoModal: {
+    paddingVertical: 13,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(150, 150, 150, 0.25)",
+  },
+
+  acaoCancelar: {
+    borderBottomWidth: 0,
+  },
+
+  textoAcao: {
+    fontFamily: "Poppins_500Medium",
+    fontSize: 13,
+  },
+
+  campoObservacao: {
+    height: 82,
+    paddingTop: 10,
+    textAlignVertical: "top",
+  },
 });
 
 export default styles;

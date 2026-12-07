@@ -77,6 +77,7 @@ public class ConferenciaExtracaoService : IConferenciaExtracao
         json["natureza_operacao"] = ConferirCampo("natureza_operacao", extracao.NaturezaOperacao, texto, rejeitados, confiancas, "tolerante");
         json["data_emissao"] = ConferirCampo("data_emissao", extracao.DataEmissao, texto, rejeitados, confiancas);
         json["data_saida"] = ConferirCampo("data_saida", extracao.DataSaida, texto, rejeitados, confiancas);
+        json["vigencia"] = ConferirCampo("vigencia", extracao.Vigencia, texto, rejeitados, confiancas, "tolerante");
         json["protocolo"] = ConferirCampo("protocolo", extracao.Protocolo, texto, rejeitados, confiancas);
 
         json["emitente"] = ConferirParte("emitente", extracao.Emitente, texto, rejeitados, confiancas);
@@ -93,6 +94,8 @@ public class ConferenciaExtracaoService : IConferenciaExtracao
         json["informacoes_complementares"] = ConferirCampo("informacoes_complementares", extracao.InformacoesComplementares, texto, rejeitados, confiancas, "tolerante");
 
         json["itens"] = ConferirItens(extracao.Itens, texto, rejeitados, confiancas);
+
+        json["campos_solicitados"] = ConferirSolicitados(extracao.CamposSolicitados, texto, rejeitados, confiancas);
 
         json["nome"] = ConferirCampo("nome", extracao.Nome, texto, rejeitados, confiancas);
         json["cpf"] = ConferirCampo("cpf", extracao.Cpf, texto, rejeitados, confiancas, "cpf");
@@ -127,6 +130,63 @@ public class ConferenciaExtracaoService : IConferenciaExtracao
             ["confianca"] = 0.95,
             ["conferido"] = true
         };
+    }
+
+    private static JsonNode? ConferirSolicitados(
+        List<CampoSolicitado>? solicitados,
+        string texto,
+        List<string> rejeitados,
+        List<double> confiancas)
+    {
+        if (solicitados is null)
+            return null;
+
+        var resultado = new JsonArray();
+
+        foreach (var solicitado in solicitados)
+        {
+            var rotulo = solicitado.Rotulo?.Trim();
+
+            if (string.IsNullOrWhiteSpace(rotulo))
+                continue;
+
+            var campo = new CampoExtraido
+            {
+                Valor = solicitado.Valor,
+                TrechoOrigem = solicitado.TrechoOrigem,
+                Confianca = solicitado.Confianca
+            };
+
+            var conferido = ConferirCampo(
+                $"campos_solicitados[{rotulo}]",
+                campo,
+                texto,
+                rejeitados,
+                confiancas,
+                "tolerante") as JsonObject;
+
+            if (conferido is null)
+            {
+                resultado.Add(new JsonObject
+                {
+                    ["rotulo"] = rotulo,
+                    ["valor"] = null,
+                    ["valor_normalizado"] = null,
+                    ["trecho_origem"] = null,
+                    ["confianca"] = null,
+                    ["conferido"] = false,
+                    ["encontrado"] = false
+                });
+
+                continue;
+            }
+
+            conferido.Insert(0, "rotulo", rotulo);
+            conferido["encontrado"] = true;
+            resultado.Add(conferido);
+        }
+
+        return resultado;
     }
 
     private static JsonNode? ConferirItens(

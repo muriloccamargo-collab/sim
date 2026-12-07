@@ -1,45 +1,65 @@
-import { apiRequest } from "./api";
+import {
+  apiRequest,
+  guardarToken,
+  lerToken,
+  removerToken,
+} from "./api";
+
+import {
+  usuarioParaMobile,
+  usuariosParaMobile,
+} from "./adaptador";
 
 // ---------- Usuários ----------
+// Rotas do backend do LabFlow: /api/Usuario/... (Controllers/UsuarioController.cs)
 
-export function cadastrarUsuario(dados) {
-  return apiRequest("/api/Usuario/registro", {
-    method: "POST",
-    public: true,
-    body: JSON.stringify(dados),
-  });
+export async function cadastrarUsuario(dados) {
+  return usuarioParaMobile(
+    await apiRequest("/Usuario/registro", {
+      method: "POST",
+      public: true,
+      body: JSON.stringify(dados),
+    })
+  );
 }
 
-export function atualizarMeuTelefone(telefone) {
-  return apiRequest("/api/Usuario/me/telefone", {
+export async function atualizarMeuTelefone(telefone) {
+  return apiRequest("/Usuario/me/telefone", {
     method: "PUT",
     body: JSON.stringify({ telefone }),
   });
 }
 
-export function fazerLogin(email, senha) {
-  return apiRequest("/api/Usuario/login", {
+export async function fazerLogin(email, senha) {
+  const resposta = await apiRequest("/Usuario/login", {
     method: "POST",
     public: true,
     body: JSON.stringify({ email, senha }),
   });
+
+  // Mesmo token usado pelo app inteiro (o axios já o envia sozinho).
+  if (resposta?.token) {
+    await guardarToken(resposta.token);
+  }
+
+  return { ...resposta, ...usuarioParaMobile(resposta) };
 }
 
-export function buscarMeuPerfil() {
-  return apiRequest("/api/Usuario/me");
+export async function buscarMeuPerfil() {
+  return usuarioParaMobile(await apiRequest("/Usuario/me"));
 }
 
 // Lista todos os usuários. Somente Administrador.
-export function listarUsuarios() {
-  return apiRequest("/api/Usuario");
+export async function listarUsuarios() {
+  return usuariosParaMobile(await apiRequest("/Usuario"));
 }
 
-export function buscarUsuario(id) {
-  return apiRequest(`/api/Usuario/${id}`);
+export async function buscarUsuario(id) {
+  return usuarioParaMobile(await apiRequest(`/Usuario/${id}`));
 }
 
 export function alterarPerfilUsuario(id, perfilAcesso) {
-  return apiRequest(`/api/Usuario/${id}/perfil`, {
+  return apiRequest(`/Usuario/${id}/perfil`, {
     method: "PUT",
     body: JSON.stringify({ perfilAcesso }),
   });
@@ -47,16 +67,12 @@ export function alterarPerfilUsuario(id, perfilAcesso) {
 
 // Inativa a conta sem apagar o histórico.
 export function excluirUsuario(id) {
-  return apiRequest(`/api/Usuario/${id}`, {
-    method: "DELETE",
-  });
+  return apiRequest(`/Usuario/${id}`, { method: "DELETE" });
 }
 
 // Reativa uma conta inativa.
 export function reativarUsuario(id) {
-  return apiRequest(`/api/Usuario/${id}/reativar`, {
-    method: "PUT",
-  });
+  return apiRequest(`/Usuario/${id}/reativar`, { method: "PUT" });
 }
 
 // Cadastro administrativo persistente.
@@ -68,9 +84,7 @@ export async function cadastrarUsuarioAdmin(dados) {
     cargo: dados.cargo,
   });
 
-  const id =
-    novoUsuario?.idUsuario ??
-    novoUsuario?.IdUsuario;
+  const id = novoUsuario?.idUsuario ?? novoUsuario?.id;
 
   if (!id) {
     throw new Error(
@@ -79,16 +93,18 @@ export async function cadastrarUsuarioAdmin(dados) {
   }
 
   try {
-    if (dados.perfilAcesso !== "Funcionario") {
+    if (dados.perfilAcesso && dados.perfilAcesso !== "Funcionario") {
       await alterarPerfilUsuario(id, dados.perfilAcesso);
     }
   } catch (erro) {
     throw new Error(
       "O usuário foi salvo, mas não foi possível alterar seu perfil. " +
-      "Ele permanece como Funcionário. " +
-      (erro?.message || "")
+        "Ele permanece como Funcionário. " +
+        (erro?.message || "")
     );
   }
 
   return novoUsuario;
 }
+
+export { lerToken, removerToken };

@@ -16,15 +16,20 @@ public interface ILhamaIa
 {
     /// <summary>
     /// Extrai campos estruturados de um texto de documento.
-    /// Tenta o provedor preferido e, se ele falhar, cai para o próximo da lista.
     /// </summary>
     /// <param name="textoDocumento">Texto já lido do arquivo.</param>
     /// <param name="tipoDocumento">Dica opcional (ex.: "Nota Fiscal").</param>
     /// <param name="exemplos">Correções aprovadas por revisores, para few-shot.</param>
+    /// <param name="cancellationToken">Token de cancelamento.</param>
+    /// <param name="camposSolicitados">
+    /// Rótulos de dados que o usuário pediu explicitamente (ex.: "Placa do veículo").
+    /// A IA devolve um item em <c>CamposSolicitados</c> para cada rótulo.
+    /// </param>
     /// <returns>Extração estruturada e o nome do provedor que respondeu.</returns>
     Task<(ExtracaoIa Extracao, string Provedor)> ExtrairAsync(
         string textoDocumento,
         string? tipoDocumento,
         IEnumerable<ExemploFewShot> exemplos,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<string>? camposSolicitados = null);
 }
