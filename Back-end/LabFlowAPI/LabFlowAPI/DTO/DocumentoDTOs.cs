@@ -48,6 +48,20 @@ public class DocumentoResponseDTO
     public string? NumeroDocumento { get; set; }
 
     public DateTime? DataEmissao { get; set; }
+
+    // Última decisão do revisor para este documento (a validação mais
+    // recente que já saiu de "Pendente"). Fica nulo quando o documento
+    // nunca foi decidido.
+    //
+    // Existe porque a fila de /Validacao/pendentes só traz as validações
+    // ainda "Pendente": assim que o revisor decide, o documento sai da
+    // fila e o app perde a informação. Estes campos vêm junto do próprio
+    // documento, sem requisição extra.
+    public string? UltimoResultado { get; set; }
+
+    public string? UltimasObservacoes { get; set; }
+
+    public DateTime? DataUltimaDecisao { get; set; }
 }
 
 public class HistoricoResponseDTO

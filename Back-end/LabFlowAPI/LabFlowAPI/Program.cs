@@ -16,6 +16,33 @@ using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// ---------------------------------------------------------------------
+// Configuração local de cada máquina, sem alterar código.
+//
+// O appsettings.json fica no git e é igual para todos. O que é de cada
+// pessoa (chave da IA, senha do banco) vai num arquivo .env ao lado
+// deste projeto, que NÃO vai para o git.
+//
+// Formato do .env (uma variável por linha, sem export, sem aspas):
+//
+//     IA__Groq__ApiKey=gsk_...
+//     ConnectionStrings__LabFlow=Server=.\SQLEXPRESS;...
+//     Jwt__Key=uma-chave-sua-bem-longa
+//
+// O nome da chave é o caminho do appsettings.json com "__" no lugar dos
+// ":" — assim IA:Groq:ApiKey vira IA__Groq__ApiKey.
+//
+// Variáveis de ambiente têm prioridade sobre o appsettings.json, então
+// quem não criar o .env continua usando o que está no arquivo — nada
+// quebra para quem já tem tudo funcionando.
+// ---------------------------------------------------------------------
+var arquivoEnv = Path.Combine(builder.Environment.ContentRootPath, ".env");
+
+if (File.Exists(arquivoEnv))
+{
+    builder.Configuration.AddInMemoryCollection(LerArquivoEnv(arquivoEnv));
+}
+
 builder.Services.AddHttpClient<GroqService>(client =>
 {
     var groqUrl = builder.Configuration["IA:Groq:BaseUrl"] ?? "https://api.groq.com/openai/v1";
@@ -191,3 +218,47 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+// ---------------------------------------------------------------------
+// Leitor do arquivo .env (formato chave=valor).
+//
+// Aceita linhas em branco, comentários com # e valores entre aspas.
+// O nome da chave usa o mesmo formato do appsettings.json, com dois
+// underscores no lugar dos dois-pontos:
+//
+//     IA:Groq:ApiKey   ->   IA__Groq__ApiKey
+//
+// ---------------------------------------------------------------------
+static Dictionary<string, string?> LerArquivoEnv(string caminho)
+{
+    var valores = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+    foreach (var linhaCrua in File.ReadAllLines(caminho))
+    {
+        var linha = linhaCrua.Trim();
+
+        if (linha.Length == 0 || linha.StartsWith('#'))
+            continue;
+
+        var separador = linha.IndexOf('=');
+
+        if (separador <= 0)
+            continue;
+
+        var chave = linha[..separador].Trim();
+        var valor = linha[(separador + 1)..].Trim();
+
+        // Remove aspas em volta do valor, se houver.
+        if (valor.Length >= 2 &&
+            ((valor[0] == '"' && valor[^1] == '"') ||
+             (valor[0] == '\'' && valor[^1] == '\'')))
+        {
+            valor = valor[1..^1];
+        }
+
+        if (chave.Length > 0)
+            valores[chave] = valor;
+    }
+
+    return valores;
+}

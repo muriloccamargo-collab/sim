@@ -1,5 +1,5 @@
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -17,10 +17,6 @@ import { useTema } from "../tema/TemaContext";
 
 import { carregarDocumentos } from "../services/consulta";
 import { useConsultaComFoco } from "../services/useConsultaComFoco";
-import {
-  listarValidacoesPendentes,
-  buscarValidacao,
-} from "../services/validacaoService";
 
 import {
   filtrarPorStatus,
@@ -45,84 +41,26 @@ export default function Atendimento({ navigation }) {
     [dados]
   );
 
-  // Correção pendente de cada documento.
-  //
-  // A fila /Validacao/pendentes só devolve o idValidacao. Para saber o
-  // resultado e a observação do revisor é preciso buscar cada validação
-  // em /Validacao/{id}. Fazemos isso só para os documentos em revisão,
-  // que são poucos, e em paralelo. Se a rota responder 403 (Funcionário
-  // não tem fila) o mapa fica vazio e o card segue sem essa linha.
-  const [correcoes, setCorrecoes] = useState({});
+  // A decisão do revisor já vem no próprio documento (ultimoResultado /
+  // ultimasObservacoes). Antes eu tentava tirá-la da fila de
+  // /Validacao/pendentes, mas essa fila só tem validações "Pendente":
+  // assim que o revisor decide, o documento sai dela e a informação
+  // se perdia. Por isso não é mais preciso consultar a fila aqui.
+  const correcoes = useMemo(() => {
+    const mapa = {};
 
-  const idsEmRevisao = useMemo(
-    () =>
-      documentos
-        .filter((documento) => documento.rotulo === "Revisando")
-        .map((documento) => documento.idDocumento)
-        .join(","),
-    [documentos]
-  );
+    for (const documento of documentos) {
+      if (documento?.idDocumento == null) continue;
 
-  useEffect(() => {
-    let ativo = true;
-
-    async function carregarCorrecoes() {
-      try {
-        const fila = await listarValidacoesPendentes();
-
-        if (!Array.isArray(fila) || fila.length === 0) {
-          if (ativo) setCorrecoes({});
-          return;
-        }
-
-        // A fila vem ordenada: o último id de cada documento vale.
-        const idPorDocumento = new Map();
-
-        for (const item of fila) {
-          if (item?.idDocumento != null && item?.idValidacao != null) {
-            idPorDocumento.set(
-              String(item.idDocumento),
-              item.idValidacao
-            );
-          }
-        }
-
-        const entradas = await Promise.all(
-          [...idPorDocumento.entries()].map(
-            async ([idDocumento, idValidacao]) => {
-              try {
-                const detalhe = await buscarValidacao(idValidacao);
-                return [idDocumento, detalhe];
-              } catch {
-                return null;
-              }
-            }
-          )
-        );
-
-        if (!ativo) return;
-
-        const mapa = {};
-
-        for (const entrada of entradas) {
-          if (entrada) mapa[entrada[0]] = entrada[1];
-        }
-
-        setCorrecoes(mapa);
-      } catch {
-        // Sem fila (403): o card continua sem a linha de correção.
-        if (ativo) setCorrecoes({});
-      }
+      mapa[String(documento.idDocumento)] = {
+        resultado: documento.ultimoResultado ?? null,
+        observacoes: documento.ultimasObservacoes ?? null,
+        data: documento.dataUltimaDecisao ?? null,
+      };
     }
 
-    if (idsEmRevisao) {
-      carregarCorrecoes();
-    }
-
-    return () => {
-      ativo = false;
-    };
-  }, [idsEmRevisao]);
+    return mapa;
+  }, [documentos]);
 
   const filtros = [
     "Todos",

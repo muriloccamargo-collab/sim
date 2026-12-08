@@ -83,7 +83,7 @@ public class LhamaIaService : ILhamaIa
         var apiKey = _configuration["IA:Groq:ApiKey"];
 
         if (string.IsNullOrWhiteSpace(apiKey))
-            throw new InvalidOperationException("IA:Groq:ApiKey não configurada. Configure usando dotnet user-secrets.");
+            throw new InvalidOperationException("IA:Groq:ApiKey não configurada. Coloque IA__Groq__ApiKey=gsk_... no arquivo .env ao lado do projeto (veja o .env.exemplo).");
 
         var limiteConfigurado = int.TryParse(
             _configuration["IA:Groq:MaxCompletionTokens"],

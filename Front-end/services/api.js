@@ -2,7 +2,22 @@ import axios from "axios";
 import { Platform } from "react-native";
 import { storage } from "./storage";
 
-const HOST = Platform.OS === "web" ? "localhost" : "SEU_IP_AQUI";
+// Endereço da API.
+//
+// Web (navegador): sempre localhost, a API roda na mesma máquina.
+// Celular (Expo Go / build): precisa do IP da máquina na rede local, porque
+// "localhost" no celular é o próprio celular. Cada um põe o seu IP no
+// arquivo .env (que não vai para o git):
+//
+//     EXPO_PUBLIC_API_HOST=192.168.1.26
+//
+// Sem .env o app tenta o IP padrão abaixo, para não quebrar o build.
+const IP_PADRAO = "192.168.1.26";
+
+const HOST =
+  Platform.OS === "web"
+    ? "localhost"
+    : process.env.EXPO_PUBLIC_API_HOST || IP_PADRAO;
 
 const api = axios.create({
   baseURL: `http://${HOST}:5239/api`,

@@ -30,7 +30,9 @@ namespace LabFlowAPI.Services.IA
 
 			if (string.IsNullOrWhiteSpace(apiKey))
 				throw new InvalidOperationException(
-					"A chave da API Groq não foi configurada.");
+					"A chave da API Groq não foi configurada. " +
+                    "Coloque IA__Groq__ApiKey=gsk_... no arquivo .env " +
+					"ao lado do projeto (veja o .env.exemplo).");
 
 			var model = _configuration["IA:Groq:Model"]
 				?? "openai/gpt-oss-120b";

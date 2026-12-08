@@ -131,6 +131,31 @@ public class DocumentoRepository : IDocumentoRepository
                 .OrderByDescending(e => e.DataExtracao)
                 .ThenByDescending(e => e.IdExtracao)
                 .Select(e => e.NivelConfianca)
+                .FirstOrDefault(),
+
+            // Última decisão do revisor (validação mais recente que já
+            // saiu de "Pendente"). Sem isso o app não teria como avisar
+            // que existe correção: assim que o revisor decide, o
+            // documento sai da fila de pendentes.
+            UltimoResultado = _context.Validacaos
+                .Where(v => v.IdExtracaoNavigation.IdDocumento == d.IdDocumento)
+                .Where(v => v.Resultado != "Pendente")
+                .OrderByDescending(v => v.IdValidacao)
+                .Select(v => v.Resultado)
+                .FirstOrDefault(),
+
+            UltimasObservacoes = _context.Validacaos
+                .Where(v => v.IdExtracaoNavigation.IdDocumento == d.IdDocumento)
+                .Where(v => v.Resultado != "Pendente")
+                .OrderByDescending(v => v.IdValidacao)
+                .Select(v => v.Observacoes)
+                .FirstOrDefault(),
+
+            DataUltimaDecisao = _context.Validacaos
+                .Where(v => v.IdExtracaoNavigation.IdDocumento == d.IdDocumento)
+                .Where(v => v.Resultado != "Pendente")
+                .OrderByDescending(v => v.IdValidacao)
+                .Select(v => (DateTime?)v.DataValidacao)
                 .FirstOrDefault()
         });
     }

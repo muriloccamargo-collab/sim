@@ -32,6 +32,9 @@ yarn-error.*
 
 # local env files
 .env*.local
+# O .env guarda o IP da máquina de cada um (EXPO_PUBLIC_API_HOST).
+# Fica fora do git para não sobrescrever o do colega.
+.env
 
 # typescript
 *.tsbuildinfo

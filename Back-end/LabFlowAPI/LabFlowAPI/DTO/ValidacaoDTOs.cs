@@ -49,4 +49,16 @@ public class ValidacaoPendenteDTO
     public decimal? NivelConfianca { get; set; }
 
     public DateTime DataExtracao { get; set; }
+
+    // Última decisão já registrada para este documento.
+    //
+    // A fila só traz validações "Pendente", mas o revisor pode ter
+    // retirado o documento para correção numa validação anterior. Estes
+    // campos trazem essa decisão, para o app avisar o usuário que existe
+    // correção a ser feita. Ficam nulos quando nada foi decidido ainda.
+    public string? UltimoResultado { get; set; }
+
+    public string? UltimasObservacoes { get; set; }
+
+    public DateTime? DataUltimaDecisao { get; set; }
 }

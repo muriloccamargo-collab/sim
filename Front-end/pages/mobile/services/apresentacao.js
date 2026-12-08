@@ -31,6 +31,12 @@ export function normalizarDocumento(doc) {
     dataOriginal: doc.dataEnvio,
     statusApi: doc.statusDocumento,
     confianca: doc.nivelConfianca,
+    // Decisão do revisor. Precisam ser repassadas explicitamente porque
+    // esta função monta um objeto novo: sem elas o card de Atendimento
+    // não tem como mostrar o aviso de correção.
+    ultimoResultado: doc.ultimoResultado ?? null,
+    ultimasObservacoes: doc.ultimasObservacoes ?? null,
+    dataUltimaDecisao: doc.dataUltimaDecisao ?? null,
     ...statusParaInterface(doc.statusDocumento),
   };
 }

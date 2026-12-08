@@ -16,7 +16,29 @@ public class ValidacaoRepository : IValidacaoRepository
 
     public List<ValidacaoPendenteDTO> ListarPendentes()
     {
-        return (
+        // Última decisão registrada para cada documento (a validação mais
+        // recente que já saiu de "Pendente"). A fila só devolve as
+        // "Pendente", então sem isso o app não teria como saber que o
+        // revisor já pediu correção.
+        var decisoes = (
+            from v in _context.Validacaos
+            join e in _context.Extracaos on v.IdExtracao equals e.IdExtracao
+            where v.Resultado != "Pendente"
+            select new
+            {
+                e.IdDocumento,
+                v.IdValidacao,
+                v.Resultado,
+                v.Observacoes,
+                v.DataValidacao
+            })
+            .ToList()
+            .GroupBy(x => x.IdDocumento)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(x => x.IdValidacao).First());
+
+        var pendentes = (
             from v in _context.Validacaos
             join e in _context.Extracaos on v.IdExtracao equals e.IdExtracao
             join d in _context.Documentos on e.IdDocumento equals d.IdDocumento
@@ -32,6 +54,18 @@ public class ValidacaoRepository : IValidacaoRepository
                 NivelConfianca = e.NivelConfianca,
                 DataExtracao = e.DataExtracao
             }).ToList();
+
+        foreach (var pendente in pendentes)
+        {
+            if (decisoes.TryGetValue(pendente.IdDocumento, out var decisao))
+            {
+                pendente.UltimoResultado = decisao.Resultado;
+                pendente.UltimasObservacoes = decisao.Observacoes;
+                pendente.DataUltimaDecisao = decisao.DataValidacao;
+            }
+        }
+
+        return pendentes;
     }
 
     public Validacao? BuscarPorId(int id)

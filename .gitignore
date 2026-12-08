@@ -7,3 +7,7 @@
 **/obj/
 # Backups locais
 *.bak-labflow
+
+# Configuração local de cada máquina (chave da IA, senha do banco, IP).
+# O modelo para copiar é o .env.exemplo, que este sim vai para o git.
+.env
