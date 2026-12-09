@@ -32,6 +32,90 @@ export const criarIntegracaoStyles = (cores, modoEscuro) =>
       gap: 13,
     },
 
+    // Pesquisa por empresa (mesma caixa do desktop)
+    searchBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: cores.card,
+      borderWidth: modoEscuro ? 1 : 0,
+      borderColor: cores.borda,
+      borderRadius: 5,
+      paddingHorizontal: 11,
+      paddingVertical: 8,
+      marginBottom: 13,
+      elevation: modoEscuro ? 0 : 2,
+      shadowColor: "#000000",
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: modoEscuro ? 0 : 0.1,
+      shadowRadius: 2,
+    },
+
+    searchInput: {
+      flex: 1,
+      fontSize: 12,
+      color: cores.texto,
+      paddingVertical: 0,
+    },
+
+    // Estados: carregando, erro, lista vazia
+    estado: {
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 9,
+      paddingVertical: 34,
+    },
+
+    textoEstado: {
+      fontSize: 12,
+      color: cores.textoSecundario,
+      textAlign: "center",
+    },
+
+    textoAcao: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: cores.primario,
+    },
+
+    // Linha "notas fiscais" / "última sincronização"
+    linhaInfo: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      marginTop: 2,
+    },
+
+    textoInfo: {
+      fontSize: 9,
+      color: cores.textoSecundario,
+      flexShrink: 1,
+    },
+
+    syncTexto: {
+      flexShrink: 1,
+    },
+
+    rotuloSync: {
+      fontSize: 9,
+      color: cores.textoSecundario,
+    },
+
+    // Bolinha do selo Conectado / Desconectado
+    seloPonto: {
+      width: 5,
+      height: 5,
+      borderRadius: 3,
+    },
+
+    seloPontoConectado: {
+      backgroundColor: modoEscuro ? "#BDFFB8" : "#2E7D5B",
+    },
+
+    seloPontoAtencao: {
+      backgroundColor: modoEscuro ? "#F2C76B" : "#B68B21",
+    },
+
     card: {
       minHeight: 80,
       backgroundColor: cores.card,
@@ -63,6 +147,8 @@ export const criarIntegracaoStyles = (cores, modoEscuro) =>
     logo: {
       width: 49,
       height: 49,
+      borderRadius: 5,
+      backgroundColor: cores.primario,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -121,6 +207,9 @@ export const criarIntegracaoStyles = (cores, modoEscuro) =>
 
     status: {
       alignSelf: "flex-start",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
       minWidth: 70,
       paddingHorizontal: 9,
       paddingVertical: 4,

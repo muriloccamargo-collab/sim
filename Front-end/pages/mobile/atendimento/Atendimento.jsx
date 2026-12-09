@@ -21,6 +21,7 @@ import { useConsultaComFoco } from "../services/useConsultaComFoco";
 import {
   filtrarPorStatus,
   normalizarDocumentos,
+  normalizarTexto,
 } from "../services/apresentacao";
 
 import {
@@ -187,11 +188,19 @@ export default function Atendimento({ navigation }) {
               // Correção registrada pelo revisor, se houver.
               const correcao = correcoes[String(documento.idDocumento)];
 
-              const temCorrecao = Boolean(
-                correcao?.resultado &&
-                  correcao.resultado !== "Pendente" &&
-                  correcao.resultado !== "Ignorada"
-              );
+              // O selo só faz sentido quando o revisor PEDIU correção.
+              // Um documento já aprovado também tem `ultimoResultado`
+              // preenchido ("Aprovado") e não pode exibir o aviso.
+              const pedeCorrecao = correcao?.resultado
+                ? normalizarTexto(correcao.resultado)
+                : "";
+
+              const temCorrecao =
+                pedeCorrecao !== "" &&
+                pedeCorrecao !== "aprovado" &&
+                pedeCorrecao !== "pendente" &&
+                pedeCorrecao !== "ignorada" &&
+                pedeCorrecao.includes("correcao");
 
               return (
                 <TouchableOpacity

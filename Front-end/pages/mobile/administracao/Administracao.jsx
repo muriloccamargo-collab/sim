@@ -331,17 +331,15 @@ export default function Administracao({ navigation }) {
           <Header titulo="Administração" />
           <View
             style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
+              flexDirection: "column",
+              alignItems: "flex-start",
+              gap: 12,
             }}
           >
             <Text style={styles.subtitulo}>
               Gerenciamento de usuários cadastrados
             </Text>
 
-            {/* Botão de cadastro no topo: no celular o rodapé fica fora da
-                área visível, então o botão precisa estar junto do título. */}
             {ehAdministrador && (
               <TouchableOpacity
                 style={[styles.botaoNovo, { marginTop: 0 }]}
