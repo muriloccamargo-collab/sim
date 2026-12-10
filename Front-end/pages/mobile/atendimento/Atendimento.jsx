@@ -13,7 +13,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { atendimentoStyles as styles } from "./AtendimentoStyles";
 import Header from "../header/Header";
 import Footer from "../footer/Footer";
-import FaixaDaBarraDoCelular from "../footer/FaixaDaBarraDoCelular";
 import { useTema } from "../tema/TemaContext";
 
 import { carregarDocumentos } from "../services/consulta";
@@ -407,8 +406,6 @@ export default function Atendimento({ navigation }) {
           )}
         </View>
       </ScrollView>
-
-      <FaixaDaBarraDoCelular cor={cores.background} />
 
       <Footer />
     </View>

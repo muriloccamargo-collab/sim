@@ -19,11 +19,28 @@ import useRouteNavigation from "../navigation/useRouteNavigation";
 import { criarRecuperarSenhaStyles } from "./RecuperarSenhaStyle";
 import { useTema } from "../tema/TemaContext";
 
+import {
+  solicitarCodigo,
+  redefinirSenha,
+  mensagemDeErro,
+} from "../services/redefinicaoSenhaService";
+
 export default function RecuperarSenhaScreen() {
   const router = useRouteNavigation();
 
   const [email, setEmail] = useState("");
   const [carregando, setCarregando] = useState(false);
+
+  // Etapa 1: pedir o código. Etapa 2: informar o código e a nova senha.
+  const [etapa, setEtapa] = useState(1);
+
+  const [codigo, setCodigo] = useState("");
+  const [novaSenha, setNovaSenha] = useState("");
+  const [confirmarSenha, setConfirmarSenha] = useState("");
+
+  const [mostrarSenha, setMostrarSenha] = useState(false);
+
+  const [erro, setErro] = useState("");
 
   const { cores, modoEscuro } = useTema();
 
@@ -40,7 +57,8 @@ export default function RecuperarSenhaScreen() {
     router.replace("Login");
   }
 
-  async function recuperarSenha() {
+  // ETAPA 1: pede o código para o e-mail informado.
+  async function pedirCodigo() {
     const emailLimpo = email.trim().toLowerCase();
 
     if (!emailLimpo) {
@@ -59,11 +77,78 @@ export default function RecuperarSenhaScreen() {
     }
 
     setCarregando(true);
+    setErro("");
 
     try {
+      await solicitarCodigo(emailLimpo);
+
+      setEmail(emailLimpo);
+      setCodigo("");
+      setNovaSenha("");
+      setConfirmarSenha("");
+      setEtapa(2);
+
       Alert.alert(
-        "Recuperação de senha",
-        "O formulário está funcionando. O envio do e-mail será conectado à API posteriormente."
+        "Código enviado",
+        "Se este e-mail estiver cadastrado, você receberá um código de 6 dígitos. Ele vale por 15 minutos."
+      );
+    } catch (falha) {
+      setErro(
+        mensagemDeErro(
+          falha,
+          "Não foi possível enviar o código. Tente novamente."
+        )
+      );
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  // ETAPA 2: confere o código e grava a nova senha.
+  async function trocarSenha() {
+    const codigoLimpo = codigo.trim();
+
+    if (!/^\d{6}$/.test(codigoLimpo)) {
+      Alert.alert(
+        "Código inválido",
+        "Digite os 6 dígitos que chegaram no seu e-mail."
+      );
+      return;
+    }
+
+    if (novaSenha.length < 8) {
+      Alert.alert(
+        "Senha curta",
+        "A nova senha precisa ter pelo menos 8 caracteres."
+      );
+      return;
+    }
+
+    if (novaSenha !== confirmarSenha) {
+      Alert.alert(
+        "Senhas diferentes",
+        "A confirmação precisa ser igual à nova senha."
+      );
+      return;
+    }
+
+    setCarregando(true);
+    setErro("");
+
+    try {
+      await redefinirSenha(email.trim().toLowerCase(), codigoLimpo, novaSenha);
+
+      Alert.alert(
+        "Senha alterada",
+        "Sua senha foi atualizada. Entre com a nova senha.",
+        [{ text: "Ir para o login", onPress: voltarLogin }]
+      );
+    } catch (falha) {
+      setErro(
+        mensagemDeErro(
+          falha,
+          "Código inválido ou expirado. Tente novamente."
+        )
       );
     } finally {
       setCarregando(false);
@@ -156,10 +241,86 @@ export default function RecuperarSenhaScreen() {
             autoComplete="email"
             value={email}
             onChangeText={setEmail}
-            editable={!carregando}
+            editable={!carregando && etapa === 1}
             returnKeyType="send"
-            onSubmitEditing={recuperarSenha}
+            onSubmitEditing={etapa === 1 ? pedirCodigo : trocarSenha}
           />
+
+          {/* ETAPA 2: código recebido + nova senha */}
+          {etapa === 2 && (
+            <>
+              <Text style={styles.label}>
+                Código recebido por e-mail
+              </Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="000000"
+                placeholderTextColor={cores.textoSecundario}
+                keyboardType="number-pad"
+                maxLength={6}
+                value={codigo}
+                onChangeText={(texto) =>
+                  setCodigo(texto.replace(/\D/g, ""))
+                }
+                editable={!carregando}
+              />
+
+              <Text style={styles.label}>
+                Nova senha
+              </Text>
+
+              <View style={styles.campoSenha}>
+                <TextInput
+                  style={styles.inputSenha}
+                  placeholder="Mínimo de 8 caracteres"
+                  placeholderTextColor={cores.textoSecundario}
+                  secureTextEntry={!mostrarSenha}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  value={novaSenha}
+                  onChangeText={setNovaSenha}
+                  editable={!carregando}
+                />
+
+                <TouchableOpacity
+                  style={styles.olho}
+                  activeOpacity={0.7}
+                  onPress={() => setMostrarSenha((atual) => !atual)}
+                >
+                  <Ionicons
+                    name={mostrarSenha ? "eye-off-outline" : "eye-outline"}
+                    size={20}
+                    color={cores.textoSecundario}
+                  />
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.label}>
+                Confirme a nova senha
+              </Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Digite a nova senha de novo"
+                placeholderTextColor={cores.textoSecundario}
+                secureTextEntry={!mostrarSenha}
+                autoCapitalize="none"
+                autoCorrect={false}
+                value={confirmarSenha}
+                onChangeText={setConfirmarSenha}
+                editable={!carregando}
+                returnKeyType="send"
+                onSubmitEditing={trocarSenha}
+              />
+            </>
+          )}
+
+          {!!erro && (
+            <Text style={styles.erro}>
+              {erro}
+            </Text>
+          )}
 
           <TouchableOpacity
             style={[
@@ -167,13 +328,33 @@ export default function RecuperarSenhaScreen() {
               carregando && styles.botaoDesabilitado,
             ]}
             activeOpacity={0.8}
-            onPress={recuperarSenha}
+            onPress={etapa === 1 ? pedirCodigo : trocarSenha}
             disabled={carregando}
           >
             <Text style={styles.textoBotao}>
-              {carregando ? "Aguarde..." : "Recuperar senha"}
+              {carregando
+                ? "Aguarde..."
+                : etapa === 1
+                ? "Enviar código"
+                : "Alterar senha"}
             </Text>
           </TouchableOpacity>
+
+          {etapa === 2 && (
+            <TouchableOpacity
+              style={styles.voltarEtapa}
+              activeOpacity={0.7}
+              onPress={() => {
+                setEtapa(1);
+                setErro("");
+              }}
+              disabled={carregando}
+            >
+              <Text style={styles.textoVoltarEtapa}>
+                Usar outro e-mail
+              </Text>
+            </TouchableOpacity>
+          )}
 
           <View style={styles.ajudaContainer}>
             <Ionicons
@@ -183,7 +364,9 @@ export default function RecuperarSenhaScreen() {
             />
 
             <Text style={styles.ajudaTexto}>
-              Utilize o mesmo e-mail informado no cadastro da sua conta.
+              {etapa === 1
+                ? "Utilize o mesmo e-mail informado no cadastro da sua conta."
+                : "O código vale por 15 minutos. Confira também a caixa de spam."}
             </Text>
           </View>
         </View>

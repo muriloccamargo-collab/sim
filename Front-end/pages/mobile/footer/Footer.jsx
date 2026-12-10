@@ -118,8 +118,11 @@ export default function Footer() {
         style={[
           styles.footer,
           {
-            height: 75 + insets.bottom,
-            paddingBottom: insets.bottom,
+            // Altura de sempre (75) mais a área segura do aparelho: os
+            // ícones ficam na parte de cima, e o espaço de baixo é o que o
+            // sistema reserva para a barra de navegação.
+            height: 75 + (insets.bottom || 0),
+            paddingBottom: insets.bottom || 0,
             backgroundColor: cores.card,
             borderColor: cores.secundario,
           },

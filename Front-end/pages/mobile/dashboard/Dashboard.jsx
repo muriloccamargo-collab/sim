@@ -12,7 +12,6 @@ import {
 
 import { StatusBar } from "expo-status-bar";
 
-import FaixaDaBarraDoCelular from "../footer/FaixaDaBarraDoCelular";
 
 import { Ionicons } from "@expo/vector-icons";
 
@@ -522,8 +521,6 @@ export default function Dashboard({ navigation }) {
           ))}
         </View>
       </ScrollView>
-
-      <FaixaDaBarraDoCelular cor={cores.background} />
 
       <Footer />
     </View>

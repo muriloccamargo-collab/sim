@@ -12,7 +12,7 @@ export const criarIntegracaoStyles = (cores, modoEscuro) =>
 
     conteudo: {
       paddingHorizontal: 20,
-      paddingTop: 16,
+      paddingTop: 6,
       paddingBottom: 100,
     },
 

@@ -46,6 +46,11 @@ function useEsconderBarraDoCelular(rota) {
 
       NavigationBar.NavigationBar.setHidden(true);
 
+      // `setStyle("light")` = fundo ESCURO na barra (o nome é invertido:
+      // "light" descreve o conteúdo dos botões). É o que evita o véu claro
+      // do sistema no modo escuro.
+      NavigationBar.NavigationBar.setStyle("light");
+
       assinatura = NavigationBar.addVisibilityListener((evento) => {
         if (evento?.visibility === "visible") {
           NavigationBar.NavigationBar.setHidden(true);

@@ -25,7 +25,6 @@ import {
 import styles from "./validacaoStyle";
 import Header from "../header/Header";
 import Footer from "../footer/Footer";
-import FaixaDaBarraDoCelular from "../footer/FaixaDaBarraDoCelular";
 import { useTema } from "../tema/TemaContext";
 
 import { carregarDocumentos } from "../services/consulta";
@@ -41,8 +40,8 @@ import {
   normalizarTexto,
 } from "../services/apresentacao";
 
+// "Todos" não aparece como botão: nenhum filtro ativo já significa todos.
 const filtros = [
-  "Todos",
   "Processando",
   "Revisando",
   "Aprovados",
@@ -69,7 +68,8 @@ function subtrairUmMes(data) {
 
 export default function Validacao({ navigation }) {
   const [pesquisa, setPesquisa] = useState("");
-  const [filtro, setFiltro] = useState("Todos");
+  // null = nenhum filtro ativo, ou seja, mostra todos.
+  const [filtro, setFiltro] = useState(null);
 
   const [periodo] = useState("mes");
   const [ordenacao, setOrdenacao] = useState("recentes");
@@ -321,8 +321,9 @@ export default function Validacao({ navigation }) {
     >
 
       <View style={styles.conteudo}>
+        <Header titulo="Central de Validação" />
+
         <View style={styles.sim}>
-          <Header titulo="Central de Validação" />
           <Text
             style={[
               styles.subtitulo,
@@ -363,7 +364,9 @@ export default function Validacao({ navigation }) {
                 },
               ]}
               onPress={() => {
-                setFiltro(item);
+                // Tocar no filtro já ativo desliga ele e volta a
+                // mostrar todos os documentos.
+                setFiltro((atual) => (atual === item ? null : item));
                 setPagina(1);
               }}
             >
@@ -838,8 +841,6 @@ export default function Validacao({ navigation }) {
           </View>
         </View>
       </Modal>
-      <FaixaDaBarraDoCelular cor={cores.background} />
-
       <Footer />
     </View>
   );

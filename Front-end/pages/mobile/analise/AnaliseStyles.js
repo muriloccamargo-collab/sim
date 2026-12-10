@@ -8,8 +8,8 @@ export const criarAnaliseStyles = (cores, modoEscuro) =>
     },
 
     conteudo: {
-      paddingHorizontal: 16,
-      paddingTop: 10,
+      paddingHorizontal: 20,
+      paddingTop: 6,
       paddingBottom: 100,
     },
 
@@ -252,6 +252,58 @@ export const criarAnaliseStyles = (cores, modoEscuro) =>
     },
 
     // Botões de baixar e atualizar, imediatamente abaixo da prévia.
+    // Quadro do zoom: tem exatamente o tamanho da área visível (medido no
+    // onLayout), então a imagem ampliada é arrastada dentro dele e o card
+    // não cresce.
+    quadroZoom: {
+      width: "100%",
+      height: "100%",
+      backgroundColor: "#F1F3F5",
+      overflow: "hidden",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+
+    // Barra de zoom, logo abaixo do card da pré-visualização.
+    controleZoom: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginTop: 10,
+      paddingHorizontal: 4,
+    },
+
+    rotuloZoom: {
+      fontSize: 13,
+      color: cores.textoSecundario,
+      fontWeight: "600",
+    },
+
+    grupoZoom: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+
+    botaoZoom: {
+      width: 36,
+      height: 36,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: cores.borda,
+      borderRadius: 5,
+      backgroundColor: cores.card,
+    },
+
+    valorZoom: {
+      minWidth: 48,
+      textAlign: "center",
+      fontSize: 13,
+      fontWeight: "600",
+      color: cores.texto,
+    },
+
     acoesPrevisualizacao: {
       flexDirection: "row",
       justifyContent: "center",

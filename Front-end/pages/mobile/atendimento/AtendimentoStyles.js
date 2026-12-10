@@ -10,7 +10,7 @@ export const atendimentoStyles = StyleSheet.create({
   conteudo: {
     flexGrow: 1,
     paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingTop: 6,
     paddingBottom: 100,
   },
 

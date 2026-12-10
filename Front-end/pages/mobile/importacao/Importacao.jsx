@@ -16,7 +16,6 @@ import * as ImagePicker from "expo-image-picker";
 
 import Header from "../header/Header";
 import Footer from "../footer/Footer";
-import FaixaDaBarraDoCelular from "../footer/FaixaDaBarraDoCelular";
 import { styles } from "./ImportacaoStyles";
 import { useTema } from "../tema/TemaContext";
 
@@ -411,15 +410,15 @@ export default function Importacao({ navigation }) {
         { backgroundColor: cores.background },
       ]}
     >
-      <Header
-        navigation={navigation}
-        titulo="Importação De Documentos"
-      />
-
       <ScrollView
         contentContainerStyle={styles.conteudo}
         showsVerticalScrollIndicator={false}
       >
+        <Header
+          navigation={navigation}
+          titulo="Importação De Documentos"
+        />
+
         {/* Área de seleção */}
         <View
           style={[
@@ -660,8 +659,6 @@ export default function Importacao({ navigation }) {
         </TouchableOpacity>
 
       </View>
-      <FaixaDaBarraDoCelular cor={cores.background} />
-
       <Footer />
     </View>
   );

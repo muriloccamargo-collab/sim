@@ -11,7 +11,7 @@ export const criarAdministracaoStyles = (cores, modoEscuro) =>
     conteudo: {
       flexGrow: 1,
       paddingHorizontal: 20,
-      paddingTop: 16,
+      paddingTop: 6,
       paddingBottom: 100,
     },
 

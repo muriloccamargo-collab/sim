@@ -14,7 +14,6 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { criarIntegracaoStyles } from "./IntegracoesStyles";
 import Header from "../header/Header";
 import Footer from "../footer/Footer";
-import FaixaDaBarraDoCelular from "../footer/FaixaDaBarraDoCelular";
 import { useTema } from "../tema/TemaContext";
 
 // Dados reais da API (GET /api/Integracao) — antes esta tela usava um
@@ -263,8 +262,6 @@ export default function Integracoes() {
                     </View>
                 )}
             </ScrollView>
-      <FaixaDaBarraDoCelular cor={cores.background} />
-
       <Footer />
     </View>
     );

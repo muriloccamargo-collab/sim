@@ -22,7 +22,6 @@ import { recortarParaDataUrl } from "./recorteWeb";
 import { perfilStyles as styles } from "./PerfilStyles";
 import Header from "../header/Header";
 import Footer from "../footer/Footer";
-import FaixaDaBarraDoCelular from "../footer/FaixaDaBarraDoCelular";
 import { useTema } from "../tema/TemaContext";
 import { useAuth } from "../services/AuthContext";
 
@@ -1599,8 +1598,6 @@ export default function Perfil({ navigation }) {
         </View>
       </Modal>
 
-
-      <FaixaDaBarraDoCelular cor={cores.background} />
 
       <Footer />
     </View>

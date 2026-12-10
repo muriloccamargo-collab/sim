@@ -17,7 +17,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { criarAdministracaoStyles } from "./AdministracaoStyles";
 import Header from "../header/Header";
 import Footer from "../footer/Footer";
-import FaixaDaBarraDoCelular from "../footer/FaixaDaBarraDoCelular";
 import { useTema } from "../tema/TemaContext";
 import { useAuth } from "../services/AuthContext";
 
@@ -377,9 +376,9 @@ export default function Administracao({ navigation }) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.sim}>
-          <Header titulo="Administração" />
+        <Header titulo="Administração" />
 
+        <View style={styles.sim}>
           <View
             style={{
               flexDirection: "column",
@@ -989,8 +988,6 @@ export default function Administracao({ navigation }) {
           </View>
         </Modal>
       )}
-
-      <FaixaDaBarraDoCelular cor={cores.background} />
 
       <Footer />
     </View>

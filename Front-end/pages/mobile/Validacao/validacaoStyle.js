@@ -9,7 +9,7 @@ const styles = StyleSheet.create({
   conteudo: {
     flex: 1,
     paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingTop: 6,
   },
 
   sim: {
@@ -37,19 +37,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     flexWrap: "wrap",
-    gap: 8,
+    gap: 6,
+    marginBottom: 14,
   },
 
   filtro: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingVertical: 4,
+    paddingHorizontal: 9,
     borderRadius: 8,
     borderWidth: 1,
   },
 
   textoFiltro: {
     fontFamily: "Poppins_500Medium",
-    fontSize: 11,
+    fontSize: 10,
   },
 
   linhaOrdenacao: {

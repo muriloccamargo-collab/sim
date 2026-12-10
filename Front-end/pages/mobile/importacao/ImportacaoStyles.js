@@ -7,8 +7,8 @@ export const styles = StyleSheet.create({
   },
 
   conteudo: {
-    paddingHorizontal: 26,
-    paddingTop: 25,
+    paddingHorizontal: 20,
+    paddingTop: 6,
     paddingBottom: 20,
     flexGrow: 1,
   },

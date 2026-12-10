@@ -1,5 +1,5 @@
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   View,
@@ -12,6 +12,8 @@ import {
   TextInput,
   Modal,
   Linking,
+  Animated,
+  PanResponder,
 } from "react-native";
 
 import { Ionicons,  } from "@expo/vector-icons";
@@ -64,6 +66,150 @@ export default function Analise({ route, navigation }) {
 
   const corAlerta = "#F2A23A";
 
+  // ---------------------------------------------------------------------
+  // ZOOM DA PRÉ-VISUALIZAÇÃO (um bloco só: estados, limites e gesto)
+  // 1x é o tamanho que cabe na área; 3x é o máximo. A pinça e os botões
+  // +/- mexem no MESMO valor de zoom.
+  // ---------------------------------------------------------------------
+  const ZOOM_MINIMO = 1;
+  const ZOOM_MAXIMO = 3;
+  const ZOOM_PASSO = 0.5;
+
+  const [zoomPrevia, setZoomPrevia] = useState(1);
+  const [deslocamento, setDeslocamento] = useState({ x: 0, y: 0 });
+  const [areaPrevia, setAreaPrevia] = useState({ largura: 0, altura: 0 });
+
+  const zoomNoInicio = useRef(1);
+  const deslocNoInicio = useRef({ x: 0, y: 0 });
+  const pincaNoInicio = useRef(0);
+  const gestoAtual = useRef("nenhum");
+
+  // O gesto lê o valor atual por ref: assim o PanResponder é criado UMA vez
+  // e não é recriado a cada movimento (era isso que fazia a imagem voltar
+  // ao centro e só responder a movimentos muito rápidos).
+  const zoomAtual = useRef(zoomPrevia);
+  const deslocAtual = useRef(deslocamento);
+  const areaAtual = useRef(areaPrevia);
+
+  zoomAtual.current = zoomPrevia;
+  deslocAtual.current = deslocamento;
+  areaAtual.current = areaPrevia;
+
+  const limitarZoom = (valor) =>
+    Math.min(ZOOM_MAXIMO, Math.max(ZOOM_MINIMO, valor));
+
+  // Mantém a imagem dentro do quadro: nunca sobra espaço em branco, e o
+  // topo (e o pé) ficam sempre alcançáveis.
+  const limitarDeslocamento = (x, y, zoom = zoomAtual.current, area = areaAtual.current) => {
+    const sobraX = Math.max(0, (area.largura * (zoom - 1)) / 2);
+    const sobraY = Math.max(0, (area.altura * (zoom - 1)) / 2);
+
+    return {
+      x: Math.min(sobraX, Math.max(-sobraX, x)),
+      y: Math.min(sobraY, Math.max(-sobraY, y)),
+    };
+  };
+
+  // Botões +/-: mudam o zoom e o arrasto é reajustado ao novo tamanho.
+  const aplicarZoom = (passo) => {
+    const novo = limitarZoom(Number((zoomPrevia + passo).toFixed(2)));
+
+    setZoomPrevia(novo);
+    setDeslocamento((atual) => limitarDeslocamento(atual.x, atual.y, novo));
+  };
+
+  // Gesto na imagem: pinça com dois dedos amplia (e o valor aparece na
+  // barra), um dedo arrasta a imagem. O gesto é capturado aqui, então a
+  // tela NÃO rola enquanto se mexe na imagem.
+  const responderGesto = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onStartShouldSetPanResponderCapture: () => true,
+        onMoveShouldSetPanResponderCapture: () => true,
+
+        onPanResponderGrant: () => {
+          gestoAtual.current = "arrasto";
+          zoomNoInicio.current = zoomAtual.current;
+          deslocNoInicio.current = deslocAtual.current;
+          pincaNoInicio.current = 0;
+        },
+
+        onPanResponderMove: (evento, gesto) => {
+          const toques = evento.nativeEvent.touches || [];
+
+          // Dois dedos: pinça (a distância entre eles vira o zoom).
+          if (toques.length >= 2) {
+            const [a, b] = toques;
+            const distancia = Math.hypot(
+              a.pageX - b.pageX,
+              a.pageY - b.pageY
+            );
+
+            if (gestoAtual.current !== "pinca") {
+              gestoAtual.current = "pinca";
+              pincaNoInicio.current = distancia;
+              zoomNoInicio.current = zoomAtual.current;
+              deslocNoInicio.current = deslocAtual.current;
+              return;
+            }
+
+            const base = pincaNoInicio.current || distancia;
+            const novo = limitarZoom(
+              Number(
+                (zoomNoInicio.current * (distancia / base)).toFixed(2)
+              )
+            );
+
+            const posicao = limitarDeslocamento(
+              deslocNoInicio.current.x,
+              deslocNoInicio.current.y,
+              novo
+            );
+
+            zoomAtual.current = novo;
+            deslocAtual.current = posicao;
+
+            setZoomPrevia(novo);
+            setDeslocamento(posicao);
+
+            return;
+          }
+
+          // Um dedo: arrasto. O deslocamento é o do início do gesto + o
+          // quanto o dedo andou — nada de acumular sobre o último quadro
+          // (era isso que fazia saltar).
+          if (gestoAtual.current !== "arrasto") {
+            gestoAtual.current = "arrasto";
+            deslocNoInicio.current = deslocAtual.current;
+          }
+
+          const inicio = deslocNoInicio.current;
+          const posicao = limitarDeslocamento(
+            inicio.x + gesto.dx,
+            inicio.y + gesto.dy
+          );
+
+          deslocAtual.current = posicao;
+          setDeslocamento(posicao);
+        },
+
+        onPanResponderRelease: () => {
+          gestoAtual.current = "nenhum";
+          pincaNoInicio.current = 0;
+        },
+
+        onPanResponderTerminate: () => {
+          gestoAtual.current = "nenhum";
+          pincaNoInicio.current = 0;
+        },
+
+        onPanResponderTerminationRequest: () => false,
+      }),
+    []
+  );
+
   const idDocumento = route?.params?.idDocumento;
 
   // Estados do documento
@@ -77,6 +223,10 @@ export default function Analise({ route, navigation }) {
     useState(false);
   const [erroPrevisualizacao, setErroPrevisualizacao] = useState(null);
   const [versaoPrevisualizacao, setVersaoPrevisualizacao] = useState(0);
+
+  // Zoom da pré-visualização: a imagem é desenhada num quadro do tamanho da
+  // área visível e ampliada dentro dele, então o botão + só aumenta o desenho
+  // e o quadro continua parado (nada de estourar o layout do card).
 
   // Estados das ações
   const [editandoDados, setEditandoDados] = useState(false);
@@ -230,6 +380,12 @@ export default function Analise({ route, navigation }) {
     nomeDocumento,
     versaoPrevisualizacao,
   ]);
+
+  // Ao trocar de documento (ou atualizar), o zoom volta ao normal.
+  useEffect(() => {
+    setZoomPrevia(1);
+    setDeslocamento({ x: 0, y: 0 });
+  }, [idDocumento, versaoPrevisualizacao]);
 
 
   // Interpretar dados estruturados
@@ -616,18 +772,16 @@ export default function Analise({ route, navigation }) {
 
   return (
     <View style={styles.container}>
-      <View>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.conteudo}
+      >
         <Header titulo="Analise de Documentos" />
 
         <Text style={styles.subtitulo}>
           Resultado do processamento gerado pela IA
         </Text>
-      </View>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.conteudo}
-      >
         {/* INFORMAÇÕES DO DOCUMENTO */}
         <View style={styles.documento}>
           <MaterialCommunityIcons
@@ -715,7 +869,14 @@ export default function Analise({ route, navigation }) {
             </Text>
 
             <View style={styles.cardPrevia}>
-              <View style={styles.areaPrevisualizacao}>
+              <View
+                style={styles.areaPrevisualizacao}
+                onLayout={(evento) => {
+                  const { width, height } = evento.nativeEvent.layout;
+
+                  setAreaPrevia({ largura: width, altura: height });
+                }}
+              >
                 {carregandoPrevisualizacao ? (
                   <View style={styles.estadoPrevisualizacao}>
                     <ActivityIndicator
@@ -740,16 +901,36 @@ export default function Analise({ route, navigation }) {
                     </Text>
                   </View>
                 ) : previsualizacao?.tipo === "imagem" ? (
-                  <Image
-                    source={{ uri: previsualizacao.uri }}
-                    resizeMode="contain"
-                    style={styles.imagemPrevisualizacao}
-                    onError={() =>
-                      setErroPrevisualizacao(
-                        "Não foi possível exibir a imagem do documento."
-                      )
-                    }
-                  />
+                  // A imagem é ampliada DENTRO do quadro (que tem o
+                  // tamanho da área visível) e arrastada pelo gesto: o
+                  // card não cresce e a página não rola junto.
+                  <View
+                    style={styles.quadroZoom}
+                    {...responderGesto.panHandlers}
+                  >
+                    <Image
+                      source={{ uri: previsualizacao.uri }}
+                      resizeMode="contain"
+                      style={[
+                        styles.imagemPrevisualizacao,
+                        {
+                          transform: [
+                            // Escala SEMPRE antes de mover: com o `width`
+                            // ampliado, o RN mede a imagem maior e o
+                            // translate não andava nada.
+                            { scale: zoomPrevia },
+                            { translateX: deslocamento.x },
+                            { translateY: deslocamento.y },
+                          ],
+                        },
+                      ]}
+                      onError={() =>
+                        setErroPrevisualizacao(
+                          "Não foi possível exibir a imagem do documento."
+                        )
+                      }
+                    />
+                  </View>
                 ) : previsualizacao?.tipo === "pdf" ||
                   previsualizacao?.tipo === "texto" ? (
                   Platform.OS === "web" ? (
@@ -816,6 +997,55 @@ export default function Analise({ route, navigation }) {
                 )}
               </View>
             </View>
+
+            {/* ZOOM DA PRÉ-VISUALIZAÇÃO: só aparece quando há imagem na tela */}
+            {previsualizacao?.tipo === "imagem" &&
+            !carregandoPrevisualizacao &&
+            !erroPrevisualizacao ? (
+              <View style={styles.controleZoom}>
+                <Text style={styles.rotuloZoom}>Zoom</Text>
+
+                <View style={styles.grupoZoom}>
+                  <TouchableOpacity
+                    style={styles.botaoZoom}
+                    activeOpacity={0.8}
+                    disabled={zoomPrevia <= ZOOM_MINIMO}
+                    onPress={() => aplicarZoom(-ZOOM_PASSO)}
+                  >
+                    <Ionicons
+                      name="remove-outline"
+                      size={20}
+                      color={
+                        zoomPrevia <= ZOOM_MINIMO
+                          ? cores.textoSecundario
+                          : cores.vinho
+                      }
+                    />
+                  </TouchableOpacity>
+
+                  <Text style={styles.valorZoom}>
+                    {Math.round(zoomPrevia * 100)}%
+                  </Text>
+
+                  <TouchableOpacity
+                    style={styles.botaoZoom}
+                    activeOpacity={0.8}
+                    disabled={zoomPrevia >= ZOOM_MAXIMO}
+                    onPress={() => aplicarZoom(ZOOM_PASSO)}
+                  >
+                    <Ionicons
+                      name="add-outline"
+                      size={20}
+                      color={
+                        zoomPrevia >= ZOOM_MAXIMO
+                          ? cores.textoSecundario
+                          : cores.vinho
+                      }
+                    />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : null}
 
             {/* BOTÕES DA PRÉ-VISUALIZAÇÃO */}
             <View style={styles.acoesPrevisualizacao}>

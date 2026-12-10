@@ -150,6 +150,51 @@ export function criarRecuperarSenhaStyles(cores, modoEscuro) {
       fontWeight: "bold",
     },
 
+    // Linha da senha com o olho de mostrar/esconder
+    campoSenha: {
+      flexDirection: "row",
+      alignItems: "center",
+      width: "100%",
+      height: 52,
+      borderWidth: 1,
+      borderColor: cores.borda,
+      borderRadius: 10,
+      backgroundColor: cores.input,
+      paddingHorizontal: 16,
+      marginBottom: 20,
+    },
+
+    inputSenha: {
+      flex: 1,
+      height: "100%",
+      color: cores.texto,
+      fontSize: 15,
+      outlineStyle: "none",
+    },
+
+    olho: {
+      paddingLeft: 10,
+      paddingVertical: 8,
+    },
+
+    erro: {
+      color: "#D94A4A",
+      fontSize: 13,
+      lineHeight: 19,
+      marginBottom: 14,
+    },
+
+    voltarEtapa: {
+      alignItems: "center",
+      paddingVertical: 12,
+    },
+
+    textoVoltarEtapa: {
+      color: cores.primario,
+      fontSize: 13,
+      fontWeight: "600",
+    },
+
     ajudaContainer: {
       flexDirection: "row",
       alignItems: "flex-start",
