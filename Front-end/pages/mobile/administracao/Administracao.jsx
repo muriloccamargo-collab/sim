@@ -1,5 +1,5 @@
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 
 import {
   View,
@@ -40,28 +40,30 @@ const perfisDisponiveis = [
   "Funcionario",
 ];
 
+const USUARIOS_POR_PAGINA = 10;
+const MAX_BOTOES_PAGINA = 7;
+
 export default function Administracao({ navigation }) {
   const [pesquisa, setPesquisa] = useState("");
   const [abaAtiva, setAbaAtiva] = useState("Resumo");
+  const [paginaAtual, setPaginaAtual] = useState(1);
 
   const [usuarioSelecionado, setUsuarioSelecionado] = useState(null);
   const [processando, setProcessando] = useState(false);
-  // Cadastro de novo usuário aberto como modal (o mapa de telas do MobileApp
-  // não tem a rota "cadastroAdmin", então a tela é renderizada aqui).
+
   const [novoUsuarioAberto, setNovoUsuarioAberto] = useState(false);
 
   const { usuario: usuarioLogado } = useAuth();
   const { cores, modoEscuro } = useTema();
 
   const ehAdministrador =
-    normalizar(usuarioLogado?.perfilAcesso) === "administrador";;
+    normalizar(usuarioLogado?.perfilAcesso) === "administrador";
 
   const styles = useMemo(
     () => criarAdministracaoStyles(cores, modoEscuro),
     [cores, modoEscuro]
   );
 
-  // Busca todos os usuários cadastrados na API (camada de consulta).
   const {
     dados,
     carregando,
@@ -73,7 +75,6 @@ export default function Administracao({ navigation }) {
 
   const recarregarUsuarios = () => recarregar();
 
-  // Ativos primeiro, como antes.
   const usuarios = useMemo(
     () =>
       [...(dados?.usuarios ?? [])].sort(
@@ -82,7 +83,6 @@ export default function Administracao({ navigation }) {
     [dados]
   );
 
-  // Identifica o usuário conectado.
   const idUsuarioLogado =
     usuarioLogado?.idUsuario ??
     usuarioLogado?.IdUsuario ??
@@ -92,7 +92,6 @@ export default function Administracao({ navigation }) {
     usuarioLogado?.email ?? usuarioLogado?.Email
   );
 
-  // Pesquisa, filtros e remoção do próprio usuário da listagem.
   const usuariosFiltrados = useMemo(() => {
     const termo = normalizar(pesquisa);
 
@@ -114,20 +113,23 @@ export default function Administracao({ navigation }) {
           emailUsuarioLogado !== "" &&
           emailUsuario === emailUsuarioLogado;
 
-        // Não exibe a própria conta do administrador.
         if (mesmoId || mesmoEmail) {
           return false;
         }
 
         const nome = normalizar(usuario.nome);
         const email = normalizar(usuario.email);
-        const perfil = normalizar(usuario.perfilAcesso);
 
-        if (abaAtiva === "Perfil de Acesso") {
+        if (abaAtiva === "Status") {
+          // A aba Status filtra por situação da conta (ativa/inativa)
+          // e continua aceitando nome e e-mail na pesquisa.
+          const estaAtivo = usuario.ativo === true;
+          const rotuloStatus = estaAtivo ? "ativo" : "inativo";
+
           return (
             nome.includes(termo) ||
             email.includes(termo) ||
-            perfil.includes(termo)
+            rotuloStatus.includes(termo)
           );
         }
 
@@ -137,7 +139,10 @@ export default function Administracao({ navigation }) {
         const ativoA = a.ativo === true;
         const ativoB = b.ativo === true;
 
-        return Number(ativoB) - Number(ativoA);
+        // Inativos primeiro: são as contas que o administrador precisa
+        // ver/reativar. Com a aba "Status" selecionada a lista também
+        // fica agrupada por situação.
+        return Number(ativoA) - Number(ativoB);
       });
   }, [
     usuarios,
@@ -146,6 +151,52 @@ export default function Administracao({ navigation }) {
     idUsuarioLogado,
     emailUsuarioLogado,
   ]);
+
+  // Volta para a primeira página ao pesquisar ou trocar de aba.
+  useEffect(() => {
+    setPaginaAtual(1);
+  }, [pesquisa, abaAtiva]);
+
+  // Calcula a quantidade de páginas.
+  const totalPaginas = Math.max(
+    1,
+    Math.ceil(usuariosFiltrados.length / USUARIOS_POR_PAGINA)
+  );
+
+  // Se a lista diminuir, impede que a página atual fique inválida.
+  useEffect(() => {
+    if (paginaAtual > totalPaginas) {
+      setPaginaAtual(totalPaginas);
+    }
+  }, [paginaAtual, totalPaginas]);
+
+  // Seleciona apenas os usuários da página atual.
+  const inicioUsuarios =
+    (paginaAtual - 1) * USUARIOS_POR_PAGINA;
+
+  const usuariosPaginados = usuariosFiltrados.slice(
+    inicioUsuarios,
+    inicioUsuarios + USUARIOS_POR_PAGINA
+  );
+
+  // Calcula no máximo 7 números de página visíveis.
+  const inicioBotoes = Math.max(
+    1,
+    Math.min(
+      paginaAtual - Math.floor(MAX_BOTOES_PAGINA / 2),
+      totalPaginas - MAX_BOTOES_PAGINA + 1
+    )
+  );
+
+  const paginasVisiveis = Array.from(
+    {
+      length: Math.min(
+        MAX_BOTOES_PAGINA,
+        totalPaginas
+      ),
+    },
+    (_, i) => inicioBotoes + i
+  );
 
   function abrirDetalhes(usuario) {
     setUsuarioSelecionado(usuario);
@@ -209,7 +260,6 @@ export default function Administracao({ navigation }) {
     );
   }
 
-  // Ativa ou inativa a conta conforme o status atual.
   function confirmarAlteracaoStatus(usuario) {
     const estaAtivo = usuario.ativo === true;
 
@@ -321,7 +371,6 @@ export default function Administracao({ navigation }) {
 
   return (
     <View style={styles.container}>
-
       <ScrollView
         contentContainerStyle={styles.conteudo}
         showsVerticalScrollIndicator={false}
@@ -329,6 +378,7 @@ export default function Administracao({ navigation }) {
       >
         <View style={styles.sim}>
           <Header titulo="Administração" />
+
           <View
             style={{
               flexDirection: "column",
@@ -340,21 +390,11 @@ export default function Administracao({ navigation }) {
               Gerenciamento de usuários cadastrados
             </Text>
 
-            {ehAdministrador && (
-              <TouchableOpacity
-                style={[styles.botaoNovo, { marginTop: 0 }]}
-                activeOpacity={0.8}
-                onPress={() => setNovoUsuarioAberto(true)}
-              >
-                <Text style={styles.textoBotaoNovo}>
-                  + Novo
-                </Text>
-              </TouchableOpacity>
-            )}
           </View>
         </View>
+
         <View style={styles.abas}>
-          {["Resumo", "Perfil de Acesso"].map((aba) => (
+          {["E-mail", "Status"].map((aba) => (
             <TouchableOpacity
               key={aba}
               style={[
@@ -431,7 +471,7 @@ export default function Administracao({ navigation }) {
               </TouchableOpacity>
             </View>
           ) : usuariosFiltrados.length > 0 ? (
-            usuariosFiltrados.map((usuario) => {
+            usuariosPaginados.map((usuario) => {
               const ativo = usuario.ativo === true;
 
               return (
@@ -462,8 +502,10 @@ export default function Administracao({ navigation }) {
                       }}
                       numberOfLines={1}
                     >
-                      {abaAtiva === "Perfil de Acesso"
-                        ? usuario.perfilAcesso
+                      {abaAtiva === "Status"
+                        ? ativo
+                          ? "Ativo"
+                          : "Inativo"
                         : usuario.email}
                     </Text>
                   </View>
@@ -502,6 +544,135 @@ export default function Administracao({ navigation }) {
             </Text>
           )}
         </View>
+
+        {/* PAGINAÇÃO: MÁXIMO DE 7 BOTÕES NUMÉRICOS */}
+        {!carregando &&
+          !erro &&
+          usuariosFiltrados.length > USUARIOS_POR_PAGINA && (
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "center",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 6,
+                marginVertical: 20,
+              }}
+            >
+              {/* PÁGINA ANTERIOR */}
+              <TouchableOpacity
+                disabled={paginaAtual === 1}
+                onPress={() =>
+                  setPaginaAtual((pagina) => pagina - 1)
+                }
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: cores.secundario,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: cores.card,
+                  opacity: paginaAtual === 1 ? 0.4 : 1,
+                }}
+              >
+                <Ionicons
+                  name="chevron-back"
+                  size={18}
+                  color={cores.primario}
+                />
+              </TouchableOpacity>
+
+              {/* ATÉ 7 NÚMEROS DE PÁGINAS */}
+              {paginasVisiveis.map((pagina) => {
+                const selecionada = paginaAtual === pagina;
+
+                return (
+                  <TouchableOpacity
+                    key={pagina}
+                    onPress={() => setPaginaAtual(pagina)}
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 6,
+                      borderWidth: 1,
+                      borderColor: selecionada
+                        ? cores.primario
+                        : cores.secundario,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: selecionada
+                        ? cores.primario
+                        : cores.card,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 13,
+                        fontWeight: selecionada
+                          ? "bold"
+                          : "normal",
+                        color: selecionada
+                          ? "#FFFFFF"
+                          : cores.texto,
+                      }}
+                    >
+                      {pagina}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+
+              {/* PRÓXIMA PÁGINA */}
+              <TouchableOpacity
+                disabled={paginaAtual === totalPaginas}
+                onPress={() =>
+                  setPaginaAtual((pagina) => pagina + 1)
+                }
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: cores.secundario,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: cores.card,
+                  opacity:
+                    paginaAtual === totalPaginas ? 0.4 : 1,
+                }}
+              >
+                <Ionicons
+                  name="chevron-forward"
+                  size={18}
+                  color={cores.primario}
+                />
+              </TouchableOpacity>
+            </View>
+          )}
+
+        {/* BOTÃO DE NOVO USUÁRIO NO FINAL DA LISTA */}
+        {ehAdministrador && (
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "flex-end",
+              marginTop: 10,
+              marginBottom: 20,
+            }}
+          >
+            <TouchableOpacity
+              style={styles.botaoNovo}
+              activeOpacity={0.8}
+              onPress={() => setNovoUsuarioAberto(true)}
+            >
+              <Text style={styles.textoBotaoNovo}>
+                + Novo Usuário
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </ScrollView>
 
       {/* POPUP DE INFORMAÇÕES DO USUÁRIO */}
@@ -576,9 +747,7 @@ export default function Administracao({ navigation }) {
                 </TouchableOpacity>
               </View>
 
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-              >
+              <ScrollView showsVerticalScrollIndicator={false}>
                 <View
                   style={{
                     alignItems: "center",
@@ -794,6 +963,7 @@ export default function Administracao({ navigation }) {
         </View>
       </Modal>
 
+      {/* MODAL DE CADASTRO */}
       {novoUsuarioAberto && (
         <Modal
           visible
@@ -801,7 +971,12 @@ export default function Administracao({ navigation }) {
           animationType="slide"
           onRequestClose={() => setNovoUsuarioAberto(false)}
         >
-          <View style={{ flex: 1, backgroundColor: cores.background }}>
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: cores.background,
+            }}
+          >
             <CadastroAdmin
               navigation={navigation}
               onCancelar={() => setNovoUsuarioAberto(false)}

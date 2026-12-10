@@ -8,6 +8,7 @@ import {
   Poppins_500Medium,
   Poppins_600SemiBold
 } from '@expo-google-fonts/poppins';
+
 import { PreferencesProvider, usePreferences } from './context/PreferencesContext';
 import { UserProvider, useUser } from './context/UserContext';
 import { AtendimentosProvider, useAtendimentos } from './context/AtendimentosContext';
@@ -49,6 +50,8 @@ import {
 import { listarIntegracoes } from './services/integracoesApi';
 import useNotificacoes from './hooks/useNotificacoes';
 import MobileApp from './pages/mobile/MobileApp';
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 const PERFIL_ADMIN_API = 'Administrador';
 const TELAS_ADMIN = ['administracao', 'cadastroUsuario'];
@@ -833,12 +836,12 @@ function AppContent() {
 
 export default function App() {
   return (
-    <PreferencesProvider>
-      <UserProvider>
-        <AtendimentosProvider>
-          <AppContent />
-        </AtendimentosProvider>
-      </UserProvider>
-    </PreferencesProvider>
+        <PreferencesProvider>
+          <UserProvider>
+            <AtendimentosProvider>
+              <AppContent />
+            </AtendimentosProvider>
+          </UserProvider>
+        </PreferencesProvider>
   );
 }

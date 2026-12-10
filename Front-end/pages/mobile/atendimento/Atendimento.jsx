@@ -31,7 +31,7 @@ import {
 
 export default function Atendimento({ navigation }) {
   const [filtro, setFiltro] = useState("Todos");
-  const { cores } = useTema();
+  const { cores, modoEscuro } = useTema();
 
   // Documentos vindos da API, normalizados em um lugar só.
   const { dados, carregando, erro, recarregar } =
@@ -185,6 +185,56 @@ export default function Atendimento({ navigation }) {
                 ? documento
                 : statusParaInterface(documento.statusApi);
 
+              // Paleta explícita por status para evitar cores invertidas
+              // ou herdadas incorretamente do formatador no modo claro.
+              const statusNormalizado = normalizarTexto(
+                `${statusInfo.rotulo || ""} ${documento.statusApi || ""}`
+              );
+
+              let tipoStatus = "outro";
+
+              if (
+                statusNormalizado.includes("revis") ||
+                statusNormalizado.includes("valid")
+              ) {
+                tipoStatus = "revisando";
+              } else if (statusNormalizado.includes("process")) {
+                tipoStatus = "processando";
+              } else if (
+                statusNormalizado.includes("aprov") ||
+                statusNormalizado.includes("concluido")
+              ) {
+                tipoStatus = "aprovado";
+              } else if (
+                statusNormalizado.includes("erro") ||
+                statusNormalizado.includes("falh") ||
+                statusNormalizado.includes("rejeit")
+              ) {
+                tipoStatus = "erro";
+              }
+
+              const paletaStatus = {
+                claro: {
+                  processando: { fundo: "#DCEFF7", cor: "#176B87" },
+                  revisando: { fundo: "#FFF1CC", cor: "#8A5A00" },
+                  aprovado: { fundo: "#DDF3E4", cor: "#237A45" },
+                  erro: { fundo: "#FCE2E2", cor: "#B42318" },
+                },
+                escuro: {
+                  processando: { fundo: "#193B45", cor: "#8ED9E8" },
+                  revisando: { fundo: "#49391B", cor: "#F5C86C" },
+                  aprovado: { fundo: "#183D2B", cor: "#8BE0A8" },
+                  erro: { fundo: "#4A2428", cor: "#FF9B9B" },
+                },
+              };
+
+              const statusVisual =
+                tipoStatus === "outro"
+                  ? { fundo: statusInfo.fundo, cor: statusInfo.cor }
+                  : (modoEscuro ? paletaStatus.escuro : paletaStatus.claro)[
+                      tipoStatus
+                    ];
+
               // Correção registrada pelo revisor, se houver.
               const correcao = correcoes[String(documento.idDocumento)];
 
@@ -245,14 +295,14 @@ export default function Atendimento({ navigation }) {
                       style={[
                         styles.status,
                         {
-                          backgroundColor: statusInfo.fundo,
+                          backgroundColor: statusVisual.fundo,
                         },
                       ]}
                     >
                       <Text
                         style={[
                           styles.textoStatus,
-                          { color: statusInfo.cor },
+                          { color: statusVisual.cor },
                         ]}
                       >
                         {statusInfo.rotulo}
@@ -277,7 +327,7 @@ export default function Atendimento({ navigation }) {
                         <Text
                           style={[
                             styles.correcao,
-                            { color: statusInfo.cor },
+                            { color: statusVisual.cor },
                           ]}
                         >
                           {correcao.resultado}

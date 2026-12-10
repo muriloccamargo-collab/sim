@@ -9,6 +9,8 @@ import {
 
 import { Ionicons } from "@expo/vector-icons";
 
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 import { styles } from "./HeaderStyles";
 
 import { useTema } from "../tema/TemaContext";
@@ -23,6 +25,11 @@ export default function Header({
 
   const { cores } = useTema();
   const { t } = useIdioma();
+
+  // Safe area: sem isto o título fica embaixo da barra de status do
+  // aparelho (relógio/bateria), sobretudo no Android com edge-to-edge,
+  // que passou a ser obrigatório no SDK 58.
+  const insets = useSafeAreaInsets();
 
   // Relaciona os títulos utilizados nas telas às traduções.
   const titulosTraduzidos = {
@@ -59,7 +66,12 @@ export default function Header({
     : titulo;
 
   return (
-    <View style={styles.header}>
+    <View
+      style={[
+        styles.header,
+        { height: 50 + insets.top, paddingTop: insets.top },
+      ]}
+    >
       {/* Botão voltar */}
       <TouchableOpacity
         style={styles.botao}

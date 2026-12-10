@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { View, ActivityIndicator, BackHandler, Platform } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "./services/AuthContext";
 import { TemaProvider, useTema } from "./tema/TemaContext";
 import { IdiomaProvider } from "./idioma/IdiomaContext";
@@ -21,6 +22,34 @@ const telas = { login: Login, cadastro: Cadastro, "recuperar-senha": RecuperarSe
 // Aceita tanto "cadastroAdmin" quanto "CadastroAdmin" (o mapa de aliases usa a forma capitalizada).
 const telasMinusculas = Object.fromEntries(Object.entries(telas).map(([k, v]) => [k.toLowerCase(), v]));
 function resolverTela(nome) { return telas[nome] || telasMinusculas[String(nome).toLowerCase()] || Dashboard; }
+// Esconde a barra de navegação do Android (os 3 botões / barra de
+// gestos) enquanto o app está em uso. Só existe no Android, por isso o
+// require condicional: no iOS e na web o módulo não é carregado.
+function useEsconderBarraDoCelular() {
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+
+    let assinatura;
+
+    try {
+      const NavigationBar = require("expo-navigation-bar");
+
+      NavigationBar.setVisibilityAsync("hidden");
+      NavigationBar.setBehaviorAsync("overlay-swipe");
+      assinatura = NavigationBar.addVisibilityListener(() => {});
+    } catch (erro) {
+      // Pacote ausente: o app segue normal, só com a barra visível.
+    }
+
+    return () => {
+      try {
+        assinatura?.remove?.();
+        require("expo-navigation-bar").setVisibilityAsync("visible");
+      } catch (erro) {}
+    };
+  }, []);
+}
+
 function MobileContent() {
  const { usuario, carregando } = useAuth(); const { cores } = useTema(); const [route, setRoute] = useState("login"); const [history, setHistory] = useState(["login"]); const [params, setParams] = useState({});
  const navigate = (destino, p) => { setRoute(destino); setParams(p || {}); setHistory(h => [...h, destino]); };
@@ -36,4 +65,16 @@ function MobileContent() {
  const rotaObj = { params };
  return <MobileNavigationProvider value={nav}><View style={{ flex:1, backgroundColor:cores.background }}><Screen navigation={nav} route={rotaObj} routeParams={params}/></View></MobileNavigationProvider>;
 }
-export default function MobileApp() { return <TemaProvider><IdiomaProvider><AuthProvider><MobileContent/></AuthProvider></IdiomaProvider></TemaProvider>; }
+export default function MobileApp() {
+  return (
+    <SafeAreaProvider>
+      <TemaProvider>
+        <IdiomaProvider>
+          <AuthProvider>
+            <MobileContent />
+          </AuthProvider>
+        </IdiomaProvider>
+      </TemaProvider>
+    </SafeAreaProvider>
+  );
+}

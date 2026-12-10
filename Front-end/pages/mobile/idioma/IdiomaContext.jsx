@@ -29,6 +29,7 @@ const traducoes = {
     email: "E-mail",
     senha: "Senha",
     preencherCampos: "Preencha o e-mail e a senha.",
+    lembrarDeMim: "Lembrar de mim?",
     esqueceuSenha: "Esqueceu sua senha?",
     entrarGoogle: "Entrar com Google",
     ou: "ou",
@@ -114,6 +115,7 @@ const traducoes = {
     email: "Email",
     senha: "Password",
     preencherCampos: "Enter your email and password.",
+    lembrarDeMim: "Remember me?",
     esqueceuSenha: "Forgot your password?",
     entrarGoogle: "Continue with Google",
     ou: "or",
@@ -199,6 +201,7 @@ const traducoes = {
     email: "Correo electrónico",
     senha: "Contraseña",
     preencherCampos: "Introduce tu correo electrónico y contraseña.",
+    lembrarDeMim: "¿Recordarme?",
     esqueceuSenha: "¿Olvidaste tu contraseña?",
     entrarGoogle: "Continuar con Google",
     ou: "o",
@@ -286,7 +289,10 @@ export function IdiomaProvider({ children }) {
 
         if (
           idiomaSalvo &&
-          Object.prototype.hasOwnProperty.call(traducoes, idiomaSalvo)
+          Object.prototype.hasOwnProperty.call(traducoes, idiomaSalvo) &&
+          // O espanhol saiu do app: quem tinha "es" salvo volta para o
+          // português em vez de ficar num idioma sem seletor.
+          idiomaSalvo !== "es"
         ) {
           setIdioma(idiomaSalvo);
         }
@@ -302,7 +308,8 @@ export function IdiomaProvider({ children }) {
 
   // Altera e salva o idioma.
   async function alterarIdioma(novoIdioma) {
-    if (!traducoes[novoIdioma]) {
+    // Espanhol desativado (só PT e EN no seletor).
+    if (!traducoes[novoIdioma] || novoIdioma === "es") {
       return;
     }
 

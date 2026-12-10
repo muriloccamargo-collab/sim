@@ -110,12 +110,46 @@ export const criarLoginStyles = (cores, modoEscuro) =>
       marginBottom: 20,
     },
 
+    // Linha "Lembrar de mim" + "Esqueceu a senha?"
+    linhaOpcoes: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginTop: 8,
+      marginBottom: 18,
+    },
+
+    caixaMarcar: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+
+    quadroMarcar: {
+      width: 15,
+      height: 15,
+      borderRadius: 3,
+      borderWidth: 1.5,
+      borderColor: modoEscuro ? cores.borda : "#650000",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+
+    quadroMarcarAtivo: {
+      backgroundColor: cores.vinho,
+      borderColor: cores.vinho,
+    },
+
+    textoLembrar: {
+      fontSize: 11,
+      color: modoEscuro ? cores.textoSecundario : "#650000",
+    },
+
     textoLink: {
       color: modoEscuro
         ? cores.textoSecundario
         : "#650000",
       fontSize: 11,
-      paddingBottom: 30,
     },
 
     botaoEntrar: {

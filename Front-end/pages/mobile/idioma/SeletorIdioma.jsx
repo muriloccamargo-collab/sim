@@ -31,11 +31,6 @@ export default function SeletorIdioma() {
       sigla: "EN",
       chave: "ingles",
     },
-    {
-      codigo: "es",
-      sigla: "ES",
-      chave: "espanhol",
-    },
   ];
 
   const selecionado =

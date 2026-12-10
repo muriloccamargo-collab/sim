@@ -5,6 +5,8 @@ import {
   removerToken,
 } from "./api";
 
+import { mensagemErro } from "../../../services/api";
+
 import {
   usuarioParaMobile,
   usuariosParaMobile,
@@ -66,13 +68,32 @@ export function alterarPerfilUsuario(id, perfilAcesso) {
 }
 
 // Inativa a conta sem apagar o histórico.
-export function excluirUsuario(id) {
-  return apiRequest(`/Usuario/${id}`, { method: "DELETE" });
+//
+// O back-end recusa com 409 em dois casos e responde a razão em texto
+// puro (Controllers/UsuarioController.cs, Excluir):
+//   - "Este usuário já está desativado ou excluído."
+//   - "Rebaixe o perfil do administrador antes de excluí-lo."
+// Sem repassar essa mensagem, a tela só mostrava o erro genérico do axios
+// ("Request failed with status code 409") e o 409 parecia um bug.
+export async function excluirUsuario(id) {
+  try {
+    return await apiRequest(`/Usuario/${id}`, { method: "DELETE" });
+  } catch (erro) {
+    throw new Error(
+      mensagemErro(erro, "Não foi possível inativar a conta.")
+    );
+  }
 }
 
 // Reativa uma conta inativa.
-export function reativarUsuario(id) {
-  return apiRequest(`/Usuario/${id}/reativar`, { method: "PUT" });
+export async function reativarUsuario(id) {
+  try {
+    return await apiRequest(`/Usuario/${id}/reativar`, { method: "PUT" });
+  } catch (erro) {
+    throw new Error(
+      mensagemErro(erro, "Não foi possível ativar a conta.")
+    );
+  }
 }
 
 // Cadastro administrativo persistente.

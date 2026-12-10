@@ -7,8 +7,8 @@ namespace LabFlowAPI.Repositories;
 
 public class UsuarioRepository : IUsuarioRepository
 {
-    private const string SufixoEmailExcluido = ".excluido";
-
+    // Antes o e-mail inativado virava "fulano@x.com#7.excluido". O e-mail
+    // agora fica intacto: a conta é barrada por Ativo = false.
     private const string ProvedorLoginExcluido = "Excluido";
 
     private readonly LabFlowContext _context;
@@ -161,10 +161,10 @@ public class UsuarioRepository : IUsuarioRepository
         usuario.Ativo = false;
         usuario.ProvedorLogin = ProvedorLoginExcluido;
 
-        if (!usuario.Email.EndsWith(SufixoEmailExcluido, StringComparison.OrdinalIgnoreCase))
-        {
-            usuario.Email = $"{usuario.Email}#{usuario.IdUsuario}{SufixoEmailExcluido}";
-        }
+        // Não altera mais o e-mail: a conta fica inativa (Ativo = false),
+        // o login já é barrado por isso, e o endereço original continua
+        // intacto na lista — antes virava "fulano@x.com#7.excluido" e
+        // confundia a tela de Administração.
 
         usuario.SenhaHash = Criptografia.GerarHash(Guid.NewGuid().ToString("N"));
 
