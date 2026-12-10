@@ -7,6 +7,7 @@ import {
   Image,
   ScrollView,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { styles, colors } from './LoginStyle';
@@ -276,15 +277,21 @@ export default function Login({ onLogin, onForgotPassword, onGoogleLogin }) {
               onPress={handleLogin}
               disabled={loading}
               accessibilityRole="button"
+              accessibilityState={{ busy: loading, disabled: loading }}
               style={({ hovered }) => [
                 styles.primaryButton,
-                hovered && styles.primaryButtonHover,
-                loading && { opacity: 0.6 },
+                hovered && !loading && styles.primaryButtonHover,
+                loading && styles.primaryButtonCarregando,
               ]}
             >
-              <Text style={styles.primaryButtonText}>
-                {loading ? 'Entrando...' : 'Entrar'}
-              </Text>
+              {loading ? (
+                <View style={styles.conteudoCarregando}>
+                  <ActivityIndicator size="small" color={colors.white} />
+                  <Text style={styles.primaryButtonText}>Entrando...</Text>
+                </View>
+              ) : (
+                <Text style={styles.primaryButtonText}>Entrar</Text>
+              )}
             </Pressable>
 
             <View style={styles.dividerRow}>

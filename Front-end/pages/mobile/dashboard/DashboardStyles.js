@@ -9,7 +9,9 @@ export const dashboardStyles = StyleSheet.create({
   conteudo: {
     paddingHorizontal: 26,
     paddingTop: 30,
-    paddingBottom: 80,
+    // O Footer flutua (75 px) sobre a tela: este espaço deixa o último
+    // cartão inteiro acima dele, sem faixa branca aparecendo por baixo.
+    paddingBottom: 100,
   },
 
   titulo: {
@@ -90,6 +92,8 @@ export const dashboardStyles = StyleSheet.create({
   grafico: {
     height: 85,
     flexDirection: "row",
+    // Respiro entre o título do gráfico e as barras.
+    marginTop: 8,
   },
 
   eixoY: {
@@ -139,6 +143,14 @@ export const dashboardStyles = StyleSheet.create({
     position: "absolute",
     top: "105%",
     fontSize: 6,
+  },
+
+  // Número da contagem em cima de cada barra (igual ao gráfico do desktop).
+  // Fica solto na coluna, posicionado pelo `bottom` = altura da barra.
+  valorBarra: {
+    position: "absolute",
+    fontSize: 8,
+    fontWeight: "600",
   },
 
   tituloRecentes: {

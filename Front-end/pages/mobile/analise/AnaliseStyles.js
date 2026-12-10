@@ -10,7 +10,7 @@ export const criarAnaliseStyles = (cores, modoEscuro) =>
     conteudo: {
       paddingHorizontal: 16,
       paddingTop: 10,
-      paddingBottom: 70,
+      paddingBottom: 100,
     },
 
     subtitulo: {
@@ -204,6 +204,15 @@ export const criarAnaliseStyles = (cores, modoEscuro) =>
       height: "100%",
     },
 
+    // PDF no celular: ocupa a área da pré-visualização inteira, do mesmo
+    // jeito que a imagem (mesmo fundo claro do quadro, para o desenho da
+    // tela não mudar).
+    webViewPrevisualizacao: {
+      width: "100%",
+      height: "100%",
+      backgroundColor: "#F1F3F5",
+    },
+
     estadoPrevisualizacao: {
       flex: 1,
       width: "100%",
@@ -218,6 +227,21 @@ export const criarAnaliseStyles = (cores, modoEscuro) =>
       fontSize: 13,
       textAlign: "center",
       lineHeight: 20,
+    },
+
+    // Botão do card de PDF: mesmo desenho dos botões "Baixar/Atualizar",
+    // mas sem "flex: 1" (ele fica dentro do card, não numa linha de dois).
+    botaoAbrirNoLeitor: {
+      minHeight: 40,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 7,
+      paddingHorizontal: 18,
+      borderWidth: 1,
+      borderColor: cores.vinho,
+      borderRadius: 5,
+      backgroundColor: cores.card,
     },
 
     erroPrevisualizacao: {

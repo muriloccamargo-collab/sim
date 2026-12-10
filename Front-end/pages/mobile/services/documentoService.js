@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+
 import { apiRequest } from "./api";
 import { documentosParaMobile, extrairLista } from "./adaptador";
 
@@ -51,6 +53,8 @@ export async function buscarDocumento(id) {
 export function processarDocumento(id, camposSolicitados) {
   return apiRequest(`/Documento/${id}/processar`, {
     method: "POST",
+    // OCR + IA podem levar mais de um minuto numa foto de celular.
+    timeout: 180000,
     body: camposSolicitados?.length
       ? JSON.stringify({ camposSolicitados })
       : undefined,
@@ -126,9 +130,22 @@ export async function obterArquivoPreVisualizacao(id, formato, nomeArquivo) {
     );
   }
 
-  const blob = await apiRequest(urlDeVisualizacao(idDocumento, extensao), {
+  const rota = urlDeVisualizacao(idDocumento, extensao);
+
+  // No celular o arquivo NÃO é baixado aqui: a tela usa a rota direto
+  // (imagem com o token no cabeçalho do <Image>, PDF baixado uma única vez
+  // para o WebView). Baixar aqui também fazia o mesmo arquivo ser baixado
+  // duas vezes antes de aparecer.
+  if (Platform.OS !== "web") {
+    return { tipo, blob: null, url: rota };
+  }
+
+  const blob = await apiRequest(rota, {
     responseType: "blob",
   });
 
-  return { tipo, blob };
+  // "url" é a rota relativa na API: no celular ela é usada como endereço
+  // da imagem (com o token no cabeçalho); na web o chamador troca pelo
+  // endereço do blob, porque <Image> no navegador não manda Authorization.
+  return { tipo, blob, url: rota };
 }

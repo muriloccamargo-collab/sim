@@ -12,11 +12,13 @@ import {
 
 import { StatusBar } from "expo-status-bar";
 
+import FaixaDaBarraDoCelular from "../footer/FaixaDaBarraDoCelular";
+
 import { Ionicons } from "@expo/vector-icons";
 
 import { dashboardStyles as styles } from "./DashboardStyles";
-import Footer from "../footer/Footer";
 import { useTema } from "../tema/TemaContext";
+import Footer from "../footer/Footer";
 
 import { carregarResumoDashboard } from "../services/consulta";
 import { useConsultaComFoco } from "../services/useConsultaComFoco";
@@ -24,6 +26,7 @@ import { useConsultaComFoco } from "../services/useConsultaComFoco";
 import {
   calcularIndicadores,
   calcularSerieMensal,
+  calcularSerieSemanal,
   documentosRecentes,
   escalaDaSerie,
 } from "../services/apresentacao";
@@ -32,10 +35,12 @@ export default function Dashboard({ navigation }) {
   const { cores, modoEscuro } = useTema();
 
   // Controle do período do gráfico
-  const [periodoGrafico, setPeriodoGrafico] = useState(6);
+  // "semana" é o padrão, igual ao desktop (semana corrente, dia a dia).
+  const [periodoGrafico, setPeriodoGrafico] = useState("semana");
   const [menuPeriodoAberto, setMenuPeriodoAberto] = useState(false);
 
   const opcoesPeriodo = [
+    { valor: "semana", texto: "Esta semana" },
     { valor: 3, texto: "Últimos 3 meses" },
     { valor: 6, texto: "Últimos 6 meses" },
     { valor: 12, texto: "Últimos 12 meses" },
@@ -58,12 +63,18 @@ export default function Dashboard({ navigation }) {
   );
 
   // Gráfico de documentos enviados no período selecionado
-  const meses = useMemo(
-    () => calcularSerieMensal(documentos, periodoGrafico),
+  // Por dia quando o período é "Esta semana"; por mês nas outras opções.
+  const porDia = periodoGrafico === "semana";
+
+  const serie = useMemo(
+    () =>
+      porDia
+        ? calcularSerieSemanal(documentos)
+        : calcularSerieMensal(documentos, periodoGrafico),
     [documentos, periodoGrafico]
   );
 
-  const escalaGrafico = escalaDaSerie(meses);
+  const escalaGrafico = escalaDaSerie(serie);
 
   // Últimos três documentos enviados
   const arquivos = useMemo(
@@ -88,7 +99,6 @@ export default function Dashboard({ navigation }) {
       <StatusBar
         style={modoEscuro ? "light" : "dark"}
       />
-
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.conteudo}
@@ -193,7 +203,9 @@ export default function Dashboard({ navigation }) {
                   { color: cores.textoSecundario },
                 ]}
               >
-                Últimos {periodoGrafico} meses
+                {porDia
+                  ? "Esta semana"
+                  : `Últimos ${periodoGrafico} meses`}
               </Text>
 
               <Ionicons
@@ -207,6 +219,8 @@ export default function Dashboard({ navigation }) {
           {/* Área das barras */}
           <View style={styles.grafico}>
             <View style={styles.eixoY}>
+              {/* 5 marcas, uma por linha de grade. Antes os valores iam de
+                  -2 a 2 e o eixo mostrava número negativo no rodapé. */}
               {[4, 3, 2, 1, 0].map((divisao) => (
                 <Text
                   key={divisao}
@@ -239,10 +253,10 @@ export default function Dashboard({ navigation }) {
               ))}
 
               <View style={styles.barras}>
-                {meses.map((item, index) => {
+                {serie.map((item, index) => {
                   let corBarra;
 
-                  if (index === meses.length - 1) {
+                  if (index === serie.length - 1) {
                     corBarra = modoEscuro
                       ? "#4AF272"
                       : "#00645F";
@@ -254,20 +268,38 @@ export default function Dashboard({ navigation }) {
                       : "#8CCFC4";
                   }
 
+                  // O número sai da coluna e flutua logo acima da barra:
+                  // dentro da coluna ele era cortado quando a barra chegava
+                  // ao topo (escondendo a contagem e empurrando o gráfico).
+                  const alturaBarra = item.valor;
+
                   return (
                     <View
-                      key={`${item.mes}-${index}`}
+                      key={`${item.dia ?? item.mes}-${index}`}
                       style={styles.colunaBarra}
                     >
                       <View
                         style={[
                           styles.barra,
                           {
-                            height: `${item.valor}%`,
+                            height: `${alturaBarra}%`,
                             backgroundColor: corBarra,
                           },
                         ]}
                       />
+
+                      {/* Contagem em cima da barra (como no desktop) */}
+                      <Text
+                        style={[
+                          styles.valorBarra,
+                          {
+                            bottom: `${alturaBarra}%`,
+                            color: cores.textoSecundario,
+                          },
+                        ]}
+                      >
+                        {item.quantidade}
+                      </Text>
 
                       <Text
                         style={[
@@ -275,7 +307,7 @@ export default function Dashboard({ navigation }) {
                           { color: cores.textoSecundario },
                         ]}
                       >
-                        {item.mes}
+                        {item.dia ?? item.mes}
                       </Text>
                     </View>
                   );
@@ -490,6 +522,8 @@ export default function Dashboard({ navigation }) {
           ))}
         </View>
       </ScrollView>
+
+      <FaixaDaBarraDoCelular cor={cores.background} />
 
       <Footer />
     </View>

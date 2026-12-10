@@ -22,10 +22,20 @@ const telas = { login: Login, cadastro: Cadastro, "recuperar-senha": RecuperarSe
 // Aceita tanto "cadastroAdmin" quanto "CadastroAdmin" (o mapa de aliases usa a forma capitalizada).
 const telasMinusculas = Object.fromEntries(Object.entries(telas).map(([k, v]) => [k.toLowerCase(), v]));
 function resolverTela(nome) { return telas[nome] || telasMinusculas[String(nome).toLowerCase()] || Dashboard; }
-// Esconde a barra de navegação do Android (os 3 botões / barra de
-// gestos) enquanto o app está em uso. Só existe no Android, por isso o
-// require condicional: no iOS e na web o módulo não é carregado.
-function useEsconderBarraDoCelular() {
+// Esconde a barra de navegação do Android (o triângulo "voltar", o círculo
+// "início" e o quadrado "recentes") enquanto o app está em uso.
+//
+// Só existe no Android, por isso o require condicional: no iOS e na web o
+// módulo não é carregado.
+//
+// Duas armadilhas que deixavam os botões aparecendo:
+//   1. setBehaviorAsync("overlay-swipe") NÃO existe mais no
+//      expo-navigation-bar 58 (a API mudou para NavigationBar.setHidden);
+//      o erro estourava dentro do try e nada era escondido.
+//   2. O Android volta a mostrar a barra sozinho (troca de tela, teclado,
+//      "modo imersivo pegajoso"). Por isso escondemos de novo no listener
+//      de visibilidade e sempre que a tela muda.
+function useEsconderBarraDoCelular(rota) {
   useEffect(() => {
     if (Platform.OS !== "android") return;
 
@@ -34,9 +44,13 @@ function useEsconderBarraDoCelular() {
     try {
       const NavigationBar = require("expo-navigation-bar");
 
-      NavigationBar.setVisibilityAsync("hidden");
-      NavigationBar.setBehaviorAsync("overlay-swipe");
-      assinatura = NavigationBar.addVisibilityListener(() => {});
+      NavigationBar.NavigationBar.setHidden(true);
+
+      assinatura = NavigationBar.addVisibilityListener((evento) => {
+        if (evento?.visibility === "visible") {
+          NavigationBar.NavigationBar.setHidden(true);
+        }
+      });
     } catch (erro) {
       // Pacote ausente: o app segue normal, só com a barra visível.
     }
@@ -44,10 +58,10 @@ function useEsconderBarraDoCelular() {
     return () => {
       try {
         assinatura?.remove?.();
-        require("expo-navigation-bar").setVisibilityAsync("visible");
+        require("expo-navigation-bar").NavigationBar.setHidden(false);
       } catch (erro) {}
     };
-  }, []);
+  }, [rota]);
 }
 
 function MobileContent() {
@@ -57,6 +71,9 @@ function MobileContent() {
  const goBack = () => { setHistory(h => { if (h.length > 1) { setRoute(h[h.length - 2]); return h.slice(0, -1); } setRoute("login"); return ["login"]; }); };
  useEffect(() => { if (usuario && ["login", "cadastro", "recuperar-senha"].includes(route)) { setRoute("Dashboard"); setHistory(["Dashboard"]); } if (!usuario && !["login", "cadastro", "recuperar-senha"].includes(route)) { setRoute("login"); setHistory(["login"]); } }, [usuario]);
  useEffect(() => { if (Platform.OS !== "web") { const sub = BackHandler.addEventListener("hardwareBackPress", () => { goBack(); return true; }); return () => sub.remove(); } }, [history]);
+
+ // Mantém a barra do sistema escondida também a cada troca de tela.
+ useEsconderBarraDoCelular(route);
  const nav = useMemo(() => ({ route, params, navigate, replace, goBack }), [route, params]);
  if (carregando) return <View style={{ flex:1, justifyContent:"center", alignItems:"center", backgroundColor:cores.background }}><ActivityIndicator size="large" color={cores.primario}/></View>;
  const Screen = resolverTela(route);

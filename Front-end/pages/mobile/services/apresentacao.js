@@ -191,6 +191,56 @@ export function calcularSerieMensal(
   }));
 }
 
+// Dias da semana curtos, de domingo a sábado (mesma ordem do desktop).
+const DIAS_CURTOS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
+// Série do gráfico de barras: documentos enviados por dia, na semana
+// corrente (de domingo 00:00 até agora). É o mesmo recorte do desktop:
+// "Esta semana" = semana corrente, não uma janela móvel de 7 dias.
+export function calcularSerieSemanal(documentos = [], agora = new Date()) {
+  const inicio = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+
+  // Recua até domingo.
+  inicio.setDate(inicio.getDate() - inicio.getDay());
+  inicio.setHours(0, 0, 0, 0);
+
+  const baldes = [];
+
+  for (let i = 0; i < 7; i += 1) {
+    const data = new Date(inicio);
+    data.setDate(inicio.getDate() + i);
+
+    baldes.push({
+      dia: DIAS_CURTOS[data.getDay()],
+      chave: `${data.getFullYear()}-${data.getMonth()}-${data.getDate()}`,
+      quantidade: 0,
+    });
+  }
+
+  documentos.forEach((doc) => {
+    if (!doc.dataEnvio) return;
+
+    const data = new Date(doc.dataEnvio);
+
+    if (Number.isNaN(data.getTime())) return;
+
+    const chave = `${data.getFullYear()}-${data.getMonth()}-${data.getDate()}`;
+    const balde = baldes.find((item) => item.chave === chave);
+
+    if (balde) {
+      balde.quantidade += 1;
+    }
+  });
+
+  const maior = Math.max(1, ...baldes.map((item) => item.quantidade));
+
+  return baldes.map((item) => ({
+    dia: item.dia,
+    quantidade: item.quantidade,
+    valor: (item.quantidade / maior) * 100,
+  }));
+}
+
 // Escala do eixo Y (para o rótulo 4/3/2/1/0 do gráfico).
 export function escalaDaSerie(serie = []) {
   return Math.max(1, ...serie.map((item) => item.quantidade));

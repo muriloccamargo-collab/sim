@@ -17,34 +17,6 @@ import styles from "./FooterStyle";
 import { useTema } from "../tema/TemaContext";
 import { useAuth } from "../services/AuthContext";
 
-// Deixa a cor principal levemente transparente
-function corOpaca(cor, opacidade = 0.14) {
-  if (!cor) {
-    return `rgba(40, 127, 125, ${opacidade})`;
-  }
-
-  if (cor.startsWith("#")) {
-    let hex = cor.replace("#", "");
-
-    if (hex.length === 3) {
-      hex = hex
-        .split("")
-        .map((letra) => letra + letra)
-        .join("");
-    }
-
-    if (hex.length === 6) {
-      const r = parseInt(hex.substring(0, 2), 16);
-      const g = parseInt(hex.substring(2, 4), 16);
-      const b = parseInt(hex.substring(4, 6), 16);
-
-      return `rgba(${r}, ${g}, ${b}, ${opacidade})`;
-    }
-  }
-
-  return `rgba(40, 127, 125, ${opacidade})`;
-}
-
 export default function Footer() {
   const icones = [
     {
@@ -76,9 +48,8 @@ export default function Footer() {
 
   const { cores } = useTema();
   const navigation = useRouteNavigation();
-  const pathname = ("/" + navigation.route).toLowerCase();
+  const pathname = "/" + navigation.route;
   const { usuario } = useAuth();
-
   const insets = useSafeAreaInsets();
 
   const perfilAcesso = String(usuario?.perfilAcesso || "")
@@ -95,6 +66,7 @@ export default function Footer() {
   );
 
   const [menuAberto, setMenuAberto] = useState(false);
+  const [botaoPressionado, setBotaoPressionado] = useState(null);
 
   const deslocamento = useRef(
     new Animated.Value(300)
@@ -126,12 +98,11 @@ export default function Footer() {
   }
 
   const rotas = {
-    Dashboard: "/dashboard",
+    Dashboard: "/Dashboard",
     Documento: "/atendimento",
     Integrar: "/integracoes",
   };
 
-  // Rotas pertencentes ao menu Opções
   const rotasOpcoes = [
     "/importacao",
     "/analise",
@@ -139,10 +110,6 @@ export default function Footer() {
     "/administracao",
     "/perfil",
   ];
-
-  const estaEmUmaOpcao = rotasOpcoes.some((rota) =>
-    pathname.includes(rota)
-  );
 
   return (
     <>
@@ -159,10 +126,17 @@ export default function Footer() {
         ]}
       >
         {icones.map((icone) => {
+          const estaEmUmaOpcao = rotasOpcoes.some((rota) =>
+            pathname.toLowerCase().includes(rota)
+          );
+
           const ativo =
             icone.nome === "Opcoes"
               ? menuAberto || estaEmUmaOpcao
-              : pathname === rotas[icone.nome];
+              : pathname.toLowerCase() ===
+                rotas[icone.nome]?.toLowerCase();
+
+          const pressionado = botaoPressionado === icone.nome;
 
           return (
             <TouchableOpacity
@@ -179,13 +153,31 @@ export default function Footer() {
                   navigation.navigate(icone.destino);
                 }
               }}
-              activeOpacity={0.8}
+              onPressIn={() => setBotaoPressionado(icone.nome)}
+              onPressOut={() => setBotaoPressionado(null)}
+              activeOpacity={1}
             >
               <View
                 style={[
                   styles.areaIcone,
-                  ativo && {
-                    backgroundColor: corOpaca(cores.primario, 0.14),
+
+                  // Destaque permanente da tela selecionada
+                  ativo && [
+                    styles.destaque,
+                    {
+                      backgroundColor: cores.input,
+                      shadowColor: cores.primario,
+                    },
+                  ],
+
+                  // Cor diferente enquanto o botão é pressionado
+                  pressionado && {
+                    backgroundColor: cores.primario,
+                    borderRadius: 12,
+                    shadowColor: cores.primario,
+                    shadowOpacity: 0.7,
+                    shadowRadius: 6,
+                    elevation: 6,
                   },
                 ]}
               >
@@ -193,9 +185,12 @@ export default function Footer() {
                   source={icone.imagem}
                   style={[
                     styles.icone,
-                    icone.nome === "Integrar" && styles.iconeIntegrar,
                     {
-                      tintColor: cores.textoSecundario,
+                      tintColor: pressionado
+                        ? cores.card
+                        : ativo
+                        ? cores.primario
+                        : cores.textoSecundario,
                     },
                   ]}
                   resizeMode="contain"
@@ -282,10 +277,12 @@ export default function Footer() {
               {telasDisponiveis.map((item) => {
                 const rotaItem =
                   item.destino === "Importacao"
-                    ? "/importacao"
+                    ? "/Importacao"
                     : `/${item.destino.toLowerCase()}`;
 
-                const ativo = pathname.includes(rotaItem);
+                const ativo =
+                  pathname.toLowerCase() ===
+                  rotaItem.toLowerCase();
 
                 return (
                   <TouchableOpacity
@@ -298,7 +295,7 @@ export default function Footer() {
                       borderBottomWidth: 1,
                       borderBottomColor: cores.secundario,
                       backgroundColor: ativo
-                        ? corOpaca(cores.primario, 0.14)
+                        ? cores.input
                         : "transparent",
                       borderRadius: 6,
                     }}
@@ -334,17 +331,14 @@ export default function Footer() {
                 borderTopWidth: 1,
                 borderTopColor: cores.secundario,
                 marginTop: 10,
-                backgroundColor: pathname.includes("/perfil")
-                  ? corOpaca(cores.primario, 0.14)
-                  : "transparent",
-                borderRadius: 6,
               }}
             >
               <Text
                 style={{
-                  color: pathname.includes("/perfil")
-                    ? cores.primario
-                    : cores.texto,
+                  color:
+                    pathname.toLowerCase() === "/perfil"
+                      ? cores.primario
+                      : cores.texto,
                   fontSize: 17,
                   fontWeight: "bold",
                 }}
@@ -358,7 +352,10 @@ export default function Footer() {
                   width: 30,
                   height: 30,
                   resizeMode: "contain",
-                  tintColor: cores.textoSecundario,
+                  tintColor:
+                    pathname.toLowerCase() === "/perfil"
+                      ? cores.primario
+                      : cores.textoSecundario,
                 }}
               />
             </TouchableOpacity>

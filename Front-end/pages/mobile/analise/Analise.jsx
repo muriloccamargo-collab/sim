@@ -22,6 +22,9 @@ import { criarAnaliseStyles } from "./AnaliseStyles";
 import Footer from "../footer/Footer";
 import Header from "../header/Header";
 import { useTema } from "../tema/TemaContext";
+import api from "../../../services/api";
+import { lerToken } from "../services/api";
+import { File, Directory, Paths } from "expo-file-system";
 
 import {
   buscarDocumento,
@@ -58,6 +61,7 @@ export default function Analise({ route, navigation }) {
   );
 
   const corSucesso = modoEscuro ? "#6FD98F" : "#17652D";
+
   const corAlerta = "#F2A23A";
 
   const idDocumento = route?.params?.idDocumento;
@@ -169,6 +173,31 @@ export default function Analise({ route, navigation }) {
             tipo: arquivo.tipo,
             uri: urlTemporaria,
           });
+        } else if (arquivo.tipo === "imagem") {
+          // No celular o <Image> NÃO envia cabeçalhos (o `headers` só vale
+          // na web), e a rota é protegida. Por isso a imagem é baixada uma
+          // vez, com o token, e exibida do arquivo local.
+          const token = await lerToken();
+
+          if (!token) {
+            setErroPrevisualizacao(
+              "Sessão expirada: entre novamente para ver o documento."
+            );
+            return;
+          }
+
+          const imagem = await File.downloadFileAsync(
+            `${api.defaults.baseURL}${arquivo.url}`,
+            new Directory(Paths.cache),
+            {
+              headers: { Authorization: `Bearer ${token}` },
+              idempotent: true,
+            }
+          );
+
+          if (!ativo) return;
+
+          setPrevisualizacao({ tipo: "imagem", uri: imagem.uri });
         } else {
           setPrevisualizacao(arquivo);
         }
@@ -201,6 +230,7 @@ export default function Analise({ route, navigation }) {
     nomeDocumento,
     versaoPrevisualizacao,
   ]);
+
 
   // Interpretar dados estruturados
   const dadosJson = useMemo(() => {
@@ -288,6 +318,14 @@ export default function Analise({ route, navigation }) {
     documento?.statusDocumento
   );
 
+  // A cor do selo de status vem do próprio status: "Revisando" é laranja,
+  // "Aprovados" é verde. Antes o fundo e a letra eram fixos (verde), então
+  // um documento em revisão aparecia como se estivesse aprovado.
+  const corStatus = statusInfo.cor || corSucesso;
+  const fundoStatus =
+    statusInfo.fundo ||
+    (modoEscuro ? cores.statusAtivo : "#E1F3E9");
+
   // Indicadores
   const indicadores = [
     {
@@ -323,6 +361,42 @@ export default function Analise({ route, navigation }) {
   ];
 
   // Baixar pré-visualização
+  // Abre o PDF no leitor do celular. O leitor externo não tem a sessão do
+  // app, então o arquivo é baixado UMA vez com o token (pasta temporária) e
+  // aberto de lá — a rota protegida não aceita o token no endereço.
+  async function abrirNoLeitor() {
+    try {
+      if (Platform.OS === "web") {
+        await baixarPrevisualizacao();
+        return;
+      }
+
+      const token = await lerToken();
+
+      if (!token) {
+        setErroAcao(
+          "Sessão expirada: entre novamente para abrir o documento."
+        );
+        return;
+      }
+
+      const arquivo = await File.downloadFileAsync(
+        `${api.defaults.baseURL}/Documento/${idDocumento}/pdf`,
+        new Directory(Paths.cache),
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          idempotent: true,
+        }
+      );
+
+      await Linking.openURL(arquivo.uri);
+    } catch (falha) {
+      setErroAcao(
+        falha.message || "Não foi possível abrir o documento."
+      );
+    }
+  }
+
   async function baixarPrevisualizacao() {
     if (!previsualizacao?.uri) {
       setErroAcao(
@@ -580,14 +654,30 @@ export default function Analise({ route, navigation }) {
             </Text>
           </View>
 
-          <View style={styles.status}>
+          <View
+            style={[
+              styles.status,
+              { backgroundColor: fundoStatus },
+            ]}
+          >
             <Ionicons
-              name="checkmark-circle"
+              name={
+                statusInfo.rotulo === "Revisando"
+                  ? "time-outline"
+                  : statusInfo.rotulo === "Erros"
+                    ? "alert-circle"
+                    : "checkmark-circle"
+              }
               size={11}
-              color={statusInfo.cor}
+              color={corStatus}
             />
 
-            <Text style={styles.textoStatus}>
+            <Text
+              style={[
+                styles.textoStatus,
+                { color: corStatus },
+              ]}
+            >
               {statusInfo.rotulo}
             </Text>
           </View>
@@ -651,10 +741,7 @@ export default function Analise({ route, navigation }) {
                   </View>
                 ) : previsualizacao?.tipo === "imagem" ? (
                   <Image
-                    source={{
-                      uri: previsualizacao.uri,
-                      headers: previsualizacao.headers || {},
-                    }}
+                    source={{ uri: previsualizacao.uri }}
                     resizeMode="contain"
                     style={styles.imagemPrevisualizacao}
                     onError={() =>
@@ -677,6 +764,9 @@ export default function Analise({ route, navigation }) {
                       },
                     })
                   ) : (
+                    // O Android não desenha PDF dentro do app (o WebView
+                    // não tem leitor embutido). Em vez de uma tela em
+                    // branco, o card avisa e abre no leitor do celular.
                     <View style={styles.estadoPrevisualizacao}>
                       <Ionicons
                         name="document-text-outline"
@@ -685,8 +775,24 @@ export default function Analise({ route, navigation }) {
                       />
 
                       <Text style={styles.textoPrevisualizacao}>
-                        A visualização de PDF nesta versão do aplicativo ainda não está habilitada.
+                        O PDF é aberto no leitor do seu celular.
                       </Text>
+
+                      <TouchableOpacity
+                        style={styles.botaoAbrirNoLeitor}
+                        activeOpacity={0.8}
+                        onPress={abrirNoLeitor}
+                      >
+                        <Ionicons
+                          name="open-outline"
+                          size={19}
+                          color={cores.vinho}
+                        />
+
+                        <Text style={styles.textoBotaoPrevisualizacao}>
+                          Abrir no leitor
+                        </Text>
+                      </TouchableOpacity>
                     </View>
                   )
                 ) : previsualizacao?.tipo === "nao-suportado" ? (

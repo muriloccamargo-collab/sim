@@ -203,6 +203,18 @@ export const styles = StyleSheet.create({
   primaryButtonHover: {
     backgroundColor: colors.buttonHover,
   },
+  // Enquanto a autenticação roda: o botão continua no lugar, sem parecer
+  // clicável, com o indicador girando ao lado do texto.
+  primaryButtonCarregando: {
+    opacity: 0.75,
+    ...web({ cursor: 'progress' }),
+  },
+  conteudoCarregando: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
   primaryButtonText: {
     color: colors.white,
     fontFamily: fonts.light,

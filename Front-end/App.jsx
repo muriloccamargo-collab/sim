@@ -201,7 +201,6 @@ function AppContent() {
     Poppins_500Medium,
     Poppins_600SemiBold
   });
-  const [sessaoPronta, setSessaoPronta] = useState(false);
   const [activeMenu, setActiveMenu] = useState('login');
   const [usuarioLogado, setUsuarioLogado] = useState(null);
   const [emailRedefinicao, setEmailRedefinicao] = useState('');
@@ -384,10 +383,7 @@ function AppContent() {
         if (!ativo) return;
         if (dados) await iniciarSessao(dados);
       })
-      .catch(() => { })
-      .finally(() => {
-        if (ativo) setSessaoPronta(true);
-      });
+      .catch(() => { });
     return () => {
       ativo = false;
       pararTimerAnalise();
@@ -404,12 +400,10 @@ function AppContent() {
     return () => clearInterval(intervalo);
   }, [logado]);
 
-  if (!fontsLoaded || !sessaoPronta) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }}>
-        <ActivityIndicator size="large" color={colors.accent} />
-      </View>
-    );
+  // Nada de tela de carregamento antes do login: só o botão "Entrar" mostra
+  // que a autenticação está em andamento (círculo girando dentro dele).
+  if (!fontsLoaded) {
+    return null;
   }
 
   // Tela estreita: usa o app mobile (pages/mobile), com a mesma API.

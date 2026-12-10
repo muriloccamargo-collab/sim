@@ -3,17 +3,17 @@ import { StyleSheet } from "react-native";
 // Estilos gerados a partir das cores do TemaContext.
 export const criarIntegracaoStyles = (cores, modoEscuro) =>
   StyleSheet.create({
+    // Sem as bordas laterais: eram um resto do layout antigo e davam à tela
+    // cara de caixa estreita, com duas faixas nas laterais.
     container: {
       flex: 1,
       backgroundColor: cores.background,
-      borderLeftWidth: 2,
-      borderRightWidth: 2,
     },
 
     conteudo: {
-      paddingHorizontal: 14,
-      paddingTop: 14,
-      paddingBottom: 30,
+      paddingHorizontal: 20,
+      paddingTop: 16,
+      paddingBottom: 100,
     },
 
     sim: {
@@ -22,7 +22,7 @@ export const criarIntegracaoStyles = (cores, modoEscuro) =>
     },
 
     subtitulo: {
-      fontSize: 13,
+      fontSize: 14,
       color: cores.textoSecundario,
       lineHeight: 21,
       marginBottom: 13,
@@ -41,9 +41,9 @@ export const criarIntegracaoStyles = (cores, modoEscuro) =>
       borderWidth: modoEscuro ? 1 : 0,
       borderColor: cores.borda,
       borderRadius: 5,
-      paddingHorizontal: 11,
-      paddingVertical: 8,
-      marginBottom: 13,
+      paddingHorizontal: 13,
+      paddingVertical: 10,
+      marginBottom: 14,
       elevation: modoEscuro ? 0 : 2,
       shadowColor: "#000000",
       shadowOffset: { width: 0, height: 1 },
@@ -53,7 +53,7 @@ export const criarIntegracaoStyles = (cores, modoEscuro) =>
 
     searchInput: {
       flex: 1,
-      fontSize: 12,
+      fontSize: 13,
       color: cores.texto,
       paddingVertical: 0,
     },
@@ -117,14 +117,14 @@ export const criarIntegracaoStyles = (cores, modoEscuro) =>
     },
 
     card: {
-      minHeight: 80,
+      minHeight: 92,
       backgroundColor: cores.card,
       borderRadius: 5,
       // No modo escuro a sombra some, então uso uma borda para separar os cards
       borderWidth: modoEscuro ? 1 : 0,
       borderColor: cores.borda,
-      paddingHorizontal: 10,
-      paddingVertical: 9,
+      paddingHorizontal: 12,
+      paddingVertical: 11,
       flexDirection: "row",
       alignItems: "center",
 
@@ -136,8 +136,8 @@ export const criarIntegracaoStyles = (cores, modoEscuro) =>
     },
 
     logoContainer: {
-      width: 66,
-      height: 58,
+      width: 72,
+      height: 62,
       alignItems: "center",
       justifyContent: "center",
       marginRight: 8,
@@ -145,9 +145,9 @@ export const criarIntegracaoStyles = (cores, modoEscuro) =>
 
     // Cores das marcas continuam iguais nos dois temas
     logo: {
-      width: 49,
-      height: 49,
-      borderRadius: 5,
+      width: 54,
+      height: 54,
+      borderRadius: 6,
       backgroundColor: cores.primario,
       alignItems: "center",
       justifyContent: "center",
@@ -199,7 +199,7 @@ export const criarIntegracaoStyles = (cores, modoEscuro) =>
     },
 
     nome: {
-      fontSize: 12,
+      fontSize: 14,
       fontWeight: "700",
       color: cores.texto,
       marginBottom: 5,
@@ -226,7 +226,7 @@ export const criarIntegracaoStyles = (cores, modoEscuro) =>
     },
 
     textoStatus: {
-      fontSize: 10,
+      fontSize: 11,
     },
 
     textoConectado: {
@@ -238,12 +238,12 @@ export const criarIntegracaoStyles = (cores, modoEscuro) =>
     },
 
     ultimaSincronizacao: {
-      fontSize: 9,
+      fontSize: 11,
       color: cores.textoSecundario,
     },
 
     data: {
-      fontSize: 9,
+      fontSize: 11,
       color: cores.textoSecundario,
     },
 

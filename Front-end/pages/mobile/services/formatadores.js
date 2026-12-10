@@ -81,8 +81,9 @@ export function statusParaInterface(statusApi) {
       return {
         rotulo: "Revisando",
         descricao: "Aguardando validação",
-        cor: "#A85D00",
-        fundo: "#E2EDF7",
+        // Laranja de aviso (letra e fundo) no selo do status.
+        cor: "#C05621",
+        fundo: "#FDEBD3",
         progresso: 65,
       };
 

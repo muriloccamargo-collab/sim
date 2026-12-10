@@ -23,8 +23,9 @@ import {
 } from "@expo-google-fonts/poppins";
 
 import styles from "./validacaoStyle";
-import Footer from "../footer/Footer";
 import Header from "../header/Header";
+import Footer from "../footer/Footer";
+import FaixaDaBarraDoCelular from "../footer/FaixaDaBarraDoCelular";
 import { useTema } from "../tema/TemaContext";
 
 import { carregarDocumentos } from "../services/consulta";
@@ -417,7 +418,8 @@ export default function Validacao({ navigation }) {
           style={styles.lista}
           contentContainerStyle={[
             styles.listaConteudo,
-            { paddingBottom: 75 },
+            // Reserva o espaço do Footer (75 de altura + folga).
+            { paddingBottom: 100 },
           ]}
           showsVerticalScrollIndicator={false}
           refreshControl={
@@ -628,7 +630,6 @@ export default function Validacao({ navigation }) {
         </View>
       </View>
 
-      <Footer />
 
       <Modal
         visible={!!menuAberto}
@@ -837,6 +838,9 @@ export default function Validacao({ navigation }) {
           </View>
         </View>
       </Modal>
+      <FaixaDaBarraDoCelular cor={cores.background} />
+
+      <Footer />
     </View>
   );
 }

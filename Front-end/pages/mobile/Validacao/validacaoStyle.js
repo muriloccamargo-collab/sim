@@ -38,7 +38,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     flexWrap: "wrap",
     gap: 8,
-    marginBottom: 18,
   },
 
   filtro: {

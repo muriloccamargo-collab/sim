@@ -12,7 +12,7 @@ export const criarAdministracaoStyles = (cores, modoEscuro) =>
       flexGrow: 1,
       paddingHorizontal: 20,
       paddingTop: 16,
-      paddingBottom: 30,
+      paddingBottom: 100,
     },
 
     sim: {

@@ -15,8 +15,9 @@ import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 
 import Header from "../header/Header";
-import { styles } from "./ImportacaoStyles";
 import Footer from "../footer/Footer";
+import FaixaDaBarraDoCelular from "../footer/FaixaDaBarraDoCelular";
+import { styles } from "./ImportacaoStyles";
 import { useTema } from "../tema/TemaContext";
 
 import {
@@ -658,8 +659,10 @@ export default function Importacao({ navigation }) {
           </Text>
         </TouchableOpacity>
 
-        <Footer />
       </View>
+      <FaixaDaBarraDoCelular cor={cores.background} />
+
+      <Footer />
     </View>
   );
 }

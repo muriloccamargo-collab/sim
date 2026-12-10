@@ -222,6 +222,8 @@ export default function Login() {
           ]}
           activeOpacity={0.8}
           disabled={entrando}
+          accessibilityRole="button"
+          accessibilityState={{ busy: entrando, disabled: entrando }}
           onPress={entrar}
         >
           {entrando ? (
@@ -242,19 +244,6 @@ export default function Login() {
             Administração → "+ Novo". Por isso não há link de "Criar uma
             conta" aqui: um usuário comum não pode se autocadastrar. */}
       </ScrollView>
-
-      {/* Véu de carregamento: cobre a tela enquanto a sessão é aberta,
-          evitando que o usuário toque em algo durante a autenticação. */}
-      {entrando && (
-        <View style={styles.veuCarregamento}>
-          <View style={styles.caixaCarregamento}>
-            <ActivityIndicator size="large" color={cores.primario} />
-            <Text style={styles.textoCarregamento}>
-              {t("entrando")}
-            </Text>
-          </View>
-        </View>
-      )}
     </LinearGradient>
   );
 }

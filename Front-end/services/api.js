@@ -21,7 +21,10 @@ const HOST =
 
 const api = axios.create({
   baseURL: `http://${HOST}:5239/api`,
-  timeout: 10000,
+  // 10s era pouco: a extração de um documento (OCR + Groq) passa fácil
+  // disso, e o app recebia "Network Error" mesmo com o arquivo já salvo
+  // na API. Rotas que demoram mandam o seu próprio timeout.
+  timeout: 120000,
 });
 
 let aoExpirarSessao = null;

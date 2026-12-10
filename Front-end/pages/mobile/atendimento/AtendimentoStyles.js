@@ -1,16 +1,17 @@
 import { StyleSheet } from "react-native";
 
 export const atendimentoStyles = StyleSheet.create({
+  // O Footer é desenhado por cima da tela (posição absoluta); quem reserva
+  // o espaço dele é o paddingBottom do conteúdo, não do container.
   container: {
     flex: 1,
-    paddingBottom: 70,
   },
 
   conteudo: {
     flexGrow: 1,
     paddingHorizontal: 20,
     paddingTop: 16,
-    paddingBottom: 30,
+    paddingBottom: 100,
   },
 
   titulo: {

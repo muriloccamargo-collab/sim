@@ -35,16 +35,21 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
 
+  destaque: {
+    borderRadius: 12,
+    shadowOffset: {
+      width: 0,
+      height: 0,
+    },
+    shadowOpacity: 0.45,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+
   icone: {
     width: 32,
     height: 32,
     resizeMode: "contain",
-  },
-
-  // Integrar um pouco maior para compensar margens internas da imagem
-  iconeIntegrar: {
-    width: 40,
-    height: 40,
   },
 });
 

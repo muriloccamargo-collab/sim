@@ -11,8 +11,9 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 
 import { atendimentoStyles as styles } from "./AtendimentoStyles";
-import Footer from "../footer/Footer";
 import Header from "../header/Header";
+import Footer from "../footer/Footer";
+import FaixaDaBarraDoCelular from "../footer/FaixaDaBarraDoCelular";
 import { useTema } from "../tema/TemaContext";
 
 import { carregarDocumentos } from "../services/consulta";
@@ -216,13 +217,13 @@ export default function Atendimento({ navigation }) {
               const paletaStatus = {
                 claro: {
                   processando: { fundo: "#DCEFF7", cor: "#176B87" },
-                  revisando: { fundo: "#FFF1CC", cor: "#8A5A00" },
+                  revisando: { fundo: "#FDEBD3", cor: "#C05621" },
                   aprovado: { fundo: "#DDF3E4", cor: "#237A45" },
                   erro: { fundo: "#FCE2E2", cor: "#B42318" },
                 },
                 escuro: {
                   processando: { fundo: "#193B45", cor: "#8ED9E8" },
-                  revisando: { fundo: "#49391B", cor: "#F5C86C" },
+                  revisando: { fundo: "#4A3520", cor: "#F0A868" },
                   aprovado: { fundo: "#183D2B", cor: "#8BE0A8" },
                   erro: { fundo: "#4A2428", cor: "#FF9B9B" },
                 },
@@ -406,6 +407,8 @@ export default function Atendimento({ navigation }) {
           )}
         </View>
       </ScrollView>
+
+      <FaixaDaBarraDoCelular cor={cores.background} />
 
       <Footer />
     </View>

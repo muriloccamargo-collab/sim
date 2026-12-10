@@ -106,7 +106,7 @@ botaoSelecionar: {
   acoes: {
     paddingHorizontal: 26,
     paddingTop: 10,
-    paddingBottom: 80,
+    paddingBottom: 100,
     gap: 22,
   },
 

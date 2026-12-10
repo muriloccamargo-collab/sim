@@ -176,30 +176,8 @@ export const criarLoginStyles = (cores, modoEscuro) =>
       gap: 8,
     },
 
-    // Véu que cobre a tela durante o login.
-    veuCarregamento: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: "rgba(0, 0, 0, 0.55)",
-      alignItems: "center",
-      justifyContent: "center",
-      zIndex: 10,
-    },
-
-    caixaCarregamento: {
-      backgroundColor: cores.card,
-      borderRadius: 14,
-      paddingVertical: 26,
-      paddingHorizontal: 34,
-      alignItems: "center",
-      gap: 14,
-      borderWidth: 1,
-      borderColor: cores.borda,
-    },
-
-    textoCarregamento: {
-      color: cores.texto,
-      fontSize: 14,
-    },
+    // O carregamento do login fica só no botão "Entrar" (círculo girando ao
+    // lado do texto). Não há mais véu cobrindo a tela.
 
     divisor: {
       flexDirection: "row",

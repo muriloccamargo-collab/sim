@@ -9,7 +9,7 @@ export const perfilStyles = StyleSheet.create({
   conteudo: {
     padding: 14,
     paddingTop: 6,
-    paddingBottom: 100,
+    paddingBottom: 110,
   },
 
   header: {
